@@ -54,15 +54,54 @@ cpv6_ensure_dirs() {
     return 0
 }
 
+cpv6_probe_write() {
+    cpv6_probe_dir=$1
+    [ -d "$cpv6_probe_dir" ] || return 1
+    cpv6_probe_file=$cpv6_probe_dir/.carplay-v6-write-test
+    rm -f "$cpv6_probe_file" 2>/dev/null || true
+    if ( printf '' > "$cpv6_probe_file" ) 2>/dev/null; then
+        rm -f "$cpv6_probe_file" 2>/dev/null || true
+        return 0
+    fi
+    return 1
+}
+
 cpv6_mount_rw() {
     [ "$CPV6_TESTING" = 1 ] && return 0
-    mount -uw /mnt/app || return 1
-    mount -uw /mnt/system || return 1
+    cpv6_app_probe=$CPV6_ROOT/mnt/app/root
+    cpv6_system_probe=$CPV6_ROOT/mnt/system/etc/eso/production
+
+    # QNX can report a successful remount even when the filesystem remains
+    # read-only. Verify both mounts with a real write before changing files.
+    cpv6_probe_write "$cpv6_app_probe" ||
+        mount -uw /mnt/app >/dev/null 2>&1 || true
+    if ! cpv6_probe_write "$cpv6_app_probe"; then
+        mount -ur /mnt/app >/dev/null 2>&1 || true
+        mount -uw /mnt/app >/dev/null 2>&1 || true
+    fi
+    if ! cpv6_probe_write "$cpv6_app_probe"; then
+        echo "APP_MOUNT_RW=FAIL path=/mnt/app"
+        cpv6_mount_ro
+        return 1
+    fi
+
+    cpv6_probe_write "$cpv6_system_probe" ||
+        mount -uw /mnt/system >/dev/null 2>&1 || true
+    if ! cpv6_probe_write "$cpv6_system_probe"; then
+        echo "SYSTEM_MOUNT_RW=FAIL path=/mnt/system"
+        cpv6_mount_ro
+        return 1
+    fi
+    echo "APP_MOUNT_RW=PASS path=/mnt/app"
+    echo "SYSTEM_MOUNT_RW=PASS path=/mnt/system"
     return 0
 }
 
 cpv6_mount_ro() {
     [ "$CPV6_TESTING" = 1 ] && return 0
+    rm -f "$CPV6_ROOT/mnt/app/root/.carplay-v6-write-test" \
+          "$CPV6_ROOT/mnt/system/etc/eso/production/.carplay-v6-write-test" \
+          2>/dev/null || true
     mount -ur /mnt/app 2>/dev/null || true
     mount -ur /mnt/system 2>/dev/null || true
     return 0

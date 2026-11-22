@@ -176,7 +176,8 @@ run_apply_case() {
 }
 
 begin_case "Syntax: hot-apply and green-menu scripts"
-if sh -n "$APPLY" && sh -n "$CFG_UI" && sh -n "$RGI_MENU" && sh -n "$BOOT_UI"; then
+if sh -n "$APPLY" && sh -n "$CFG_UI" && sh -n "$RGI_MENU" && sh -n "$BOOT_UI" &&
+   sh -n "$PACKAGE/Toolbox/scripts/carplay_mode.sh"; then
     ok
 else
     bad "shell syntax error"
@@ -262,6 +263,18 @@ if [ "$cupra_rc" -eq 0 ] && [ "$off_rc" -eq 0 ] && [ "$stock_rc" -eq 0 ] &&
     ok
 else
     bad "startup-logo selector did not swap the expected binary"
+fi
+
+begin_case "Mode snapshots verify persistent mounts before writing"
+mode_manager="$PACKAGE/Toolbox/scripts/carplay_mode.sh"
+if assert_contains "$mode_manager" "APP_MOUNT_RW=FAIL path=/mnt/app" &&
+   assert_contains "$mode_manager" "SYSTEM_MOUNT_RW=FAIL path=/mnt/system" &&
+   assert_contains "$mode_manager" ".carplay-v6-write-test" &&
+   assert_contains "$mode_manager" "mount -ur /mnt/app" &&
+   assert_contains "$mode_manager" "mount -uw /mnt/app"; then
+    ok
+else
+    bad "mode snapshot mount verification is incomplete"
 fi
 
 begin_case "Startup-logo variants preserve all bytes outside .altlogo"

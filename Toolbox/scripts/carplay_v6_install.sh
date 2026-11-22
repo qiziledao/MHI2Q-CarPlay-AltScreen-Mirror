@@ -180,7 +180,7 @@ cpv6_mark() {
     v6_summary phase "$V6_STEP"
     mkdir -p "$CPV6_SD" || return 1
     {
-        echo "version=6.5.1"
+        echo "version=6.5.2"
         echo "step=$1"
         echo "default_mode=$CPV6_DEFAULT_MODE"
         date
@@ -323,7 +323,7 @@ fi
 
 cpv6_mark complete
 {
-    echo "version=6.0"
+    echo "version=6.5.2"
     echo "installed=$(date 2>/dev/null || echo unknown)"
     echo "default_mode=$CPV6_DEFAULT_MODE"
     echo "firmware=${VERSION:-unknown}"

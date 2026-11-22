@@ -1,6 +1,6 @@
 FileName = "cleanup.sh"
-FileSize = "678"
-CheckSum = "5ae4561eeedd311de7ed6034f5066b0803956a40"
+FileSize = "875"
+CheckSum = "dee98526d12480eb8c5b7def3fd37e1ccefb5219"
 
 FileName = "finalScript.sh"
 FileSize = "1063"
