@@ -1,0 +1,11 @@
+.DS_Store
+._*
+__pycache__/
+*.pyc
+*.log
+*.zip
+*.zip.sha256
+MMI-Cockpit-Carplay/
+Backup/
+temp.anim
+

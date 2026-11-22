@@ -1,0 +1,1158 @@
+/*
+ * V6 native MMI settings screen.
+ *
+ * Patches the stock Connection Manager "About Apple CarPlay" screen and uses
+ * the existing V6 shell helpers as the single source of truth.  All config.ini
+ * values and the display mode are therefore identical to the green menu.
+ */
+package com.luka.carplay.connectivity;
+
+import com.luka.carplay.framework.Log;
+import de.audi.atip.base.IFrameworkAccess;
+import de.audi.atip.hmi.IDrawerContextConnectivity;
+import de.audi.atip.hmi.model.ChoiceModel;
+import de.audi.atip.hmi.model.HMIModel;
+import de.audi.atip.hmi.model.listener.DefaultChoiceListener;
+import de.audi.atip.hmi.view.HMIView;
+import de.audi.atip.hmi.view.IDrawerController;
+import de.audi.atip.hmi.view.Screen;
+import de.audi.atip.model.ConnectivityModelBank;
+import de.audi.tghu.connectivity.hmi.evohigh.ConnectivityScreenFactory;
+import de.audi.tghu.connectivity.hmi.evohigh.FontFactory;
+import de.esolutions.hmi.widgets.audi.base.AbstractScreenWidget;
+import de.esolutions.hmi.widgets.audi.base.AbstractWidget;
+import de.esolutions.hmi.widgets.audi.base.widgets.AbstractWidgetController;
+import de.esolutions.hmi.widgets.audi.evo.PropertyObject;
+import de.esolutions.hmi.widgets.audi.evo.high.widgets.AbstractRendererHigh;
+import de.esolutions.hmi.widgets.audi.evo.high.widgets.CompositeRendererHigh;
+import de.esolutions.hmi.widgets.audi.evo.widgets.DrawerController;
+import de.esolutions.hmi.widgets.audi.evo.widgets.LabelController;
+import de.esolutions.hmi.widgets.audi.evo.widgets.menu.InfolineController;
+import de.esolutions.hmi.widgets.audi.evo.widgets.menu.InfolineTimerController;
+import de.esolutions.hmi.widgets.audi.evo.widgets.menu.MenuController;
+import de.esolutions.hmi.widgets.audi.evo.widgets.menu.MenuItemController;
+import de.esolutions.hmi.widgets.audi.evo.widgets.menu.MultiLineMenuItemController;
+import de.esolutions.hmi.widgets.audi.base.StringUtility;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStreamReader;
+import java.util.List;
+
+public final class CarPlayConfigUi {
+    private static final String TAG = "CarPlayV6Cfg";
+    private static final String CONFIG_FILE =
+        "/mnt/app/root/carplay-altscreen/config.ini";
+    private static final String MODE_SELECTED =
+        "/mnt/app/root/carplay-mode/selected";
+    private static final String MODE_ALT_MARKER =
+        "/mnt/app/root/carplay-altscreen/state/basevideo3.enabled";
+    private static final String MODE_MIRROR_MARKER =
+        "/eso/hmi/engdefs/scripts/mqb/.mmi_mirror_autostart";
+    private static final String CFG_HELPER =
+        "/eso/hmi/engdefs/scripts/mqb/altscreen_cfg_ui.sh";
+    private static final String APPLY_HELPER =
+        "/eso/hmi/engdefs/scripts/mqb/carplay_apply_runtime.sh";
+    private static final String RGI_MENU_HELPER =
+        "/eso/hmi/engdefs/scripts/mqb/carplay_rgi_manifest_ui.sh";
+    private static final String BOOT_HELPER =
+        "/eso/hmi/engdefs/scripts/mqb/carplay_startup_logo_ui.sh";
+    private static final String MODE_HELPER =
+        "/eso/hmi/engdefs/scripts/mqb/carplay_mode.sh";
+
+    private static final int DRAWER_CM_OPT = 2500001;
+    private static final int SCREEN_ABOUT_CARPLAY = 2500140;
+    private static final int EVENT_ABOUT_CARPLAY = 2500228;
+    private static final int EVENT_WLAN_SETTINGS = 2500073;
+    private static final int INTERNAL_ID_OPT_CARPLAY = 2500271;
+
+    // Model IDs in the Connectivity module. These IDs are not used by V4/V6.
+    private static final int MODEL_BASE = 2500900;
+    private static final int MODEL_COUNT = 20;
+    private static final int[] MODELS = new int[]{
+        2500900, 2500901, 2500902, 2500903, 2500904,
+        2500905, 2500906, 2500907, 2500908, 2500909,
+        2500910, 2500911, 2500912, 2500913, 2500914,
+        2500915, 2500916, 2500917, 2500918, 2500919
+    };
+
+    private static final int TEXT_BASE = 2501600;
+    private static final int TEXT_END = 2501649;
+    private static final int TEXT2_BASE = 2501800;
+    private static final int TEXT3_BASE = 2501900;
+
+    private static final String[] FALLBACK_TEXTS = new String[]{
+        "CarPlay 设置",
+        "显示模式",
+        "CarPlay 直显（AltScreen）",
+        "导航镜像（MMI Mirror）",
+        "切换会停止当前仪表显示；完整重启后生效。",
+
+        "手机转向卡片",
+        "显示或隐藏 CarPlay 手机转向卡片；修改后重新连接 CarPlay。",
+        "卡片位置",
+        "左",
+        "右",
+        "上",
+        "选择手机转向卡片位置；修改后重新连接 CarPlay。",
+
+        "第二屏分辨率",
+        "1440x455（默认）",
+        "1920x607",
+        "1280x404",
+        "1152x364",
+        "720x228",
+        "手机第二屏渲染分辨率；修改后重新连接 CarPlay。",
+
+        "第二屏帧率",
+        "30 FPS（默认）",
+        "60 FPS",
+        "20 FPS",
+        "15 FPS",
+        "仪表第二屏目标帧率；修改后自动应用，无需重启整车。",
+
+        "仪表屏物理尺寸",
+        "200x75 mm（默认）",
+        "292x110 mm",
+        "365x138 mm",
+        "146x55 mm",
+        "上报给手机的第二屏物理尺寸；修改后重新连接 CarPlay。",
+
+        "RGI 导航箭头",
+        "显示或隐藏仪表 RGI 导航箭头；修改后自动应用，无需重启整车。",
+        "RGI 黑底不透明度",
+        "1.0（实心）",
+        "0.8",
+        "0.6",
+        "0.4",
+        "0.0（透明）",
+        "调整 RGI 箭头下方黑色底的不透明度；修改后自动应用，无需重启整车。",
+
+        "原车转向黑框",
+        "显示或隐藏原车转向距离黑框；修改后自动应用，无需重启整车。",
+        "方向盘语音键短按 Siri",
+        "CarPlay 时短按语音键打开或关闭 Siri；修改后需要 HMI 重启。",
+        "FPS/RGI 自动应用；卡片/分辨率需重连；Siri/模式需 HMI 重启",
+        "设置已保存并自动应用。",
+        "设置已保存并应用；请重新连接一次 CarPlay。",
+        "设置已保存；需要 HMI/车机重启后生效。",
+        "设置已保存，但热应用失败；完整重启车机后重试。",
+        "设置已保存；MMI Mirror 模式下不会热应用。"
+    };
+
+    private static final String[] FALLBACK2_TEXTS = new String[]{
+        "自定义 RGI 包",
+        "自动（检测 SD 卡）",
+        "关闭（使用内置箭头）",
+        "自动加载 SD 卡 RGI/ 中第一个有效包；关闭后使用上面的内置 RGI 设置。",
+
+        "白天底板透明度",
+        "0%（实心）", "20%", "40%", "50%", "60%", "80%", "100%（透明）",
+        "只修改自定义格式 2 卡片的白天底板透明度，文字和箭头颜色不变。",
+
+        "黑夜底板透明度",
+        "0%（实心）", "20%", "40%", "50%", "60%", "80%", "100%（透明）",
+        "只修改自定义格式 2 卡片的黑夜底板透明度。",
+
+        "经典大地图卡片位置",
+        "默认", "靠左", "居中", "靠右", "隐藏",
+        "调整格式 2 卡片在经典大地图中的位置；隐藏后该布局不显示卡片。",
+
+        "运动大地图卡片位置",
+        "默认", "靠左", "居中", "靠右", "隐藏",
+        "调整格式 2 卡片在运动大地图中的位置；隐藏后该布局不显示卡片。",
+
+        "经典小地图卡片位置",
+        "默认", "靠左", "居中", "靠右", "隐藏",
+        "调整格式 2 卡片在经典小地图中的位置；隐藏后该布局不显示卡片。",
+
+        "运动小地图卡片位置",
+        "默认", "靠左", "居中", "靠右", "隐藏",
+        "调整格式 2 卡片在运动小地图中的位置；隐藏后该布局不显示卡片。",
+
+        "经典/运动大地图位置联动",
+        "关闭", "开启",
+        "开启后修改任一大型地图卡片位置，会同时更新经典和运动大地图。"
+    };
+
+    private static final String[] FALLBACK3_TEXTS = new String[]{
+        "第二屏开机动画",
+        "关闭（直接显示 CarPlay）",
+        "开启（播放所选动画）",
+        "关闭后跳过第二屏启动动画；切换后自动重启第二屏 runtime。",
+        "第二屏动画选择",
+        "Cupra SQ5",
+        "原厂",
+        "选择第二屏启动时播放的动画资源。"
+    };
+
+    private static final int IDX_MODE = 0;
+    private static final int IDX_CARD = 1;
+    private static final int IDX_CARD_POS = 2;
+    private static final int IDX_RESOLUTION = 3;
+    private static final int IDX_FPS = 4;
+    private static final int IDX_PHYSICAL = 5;
+    private static final int IDX_RGI = 6;
+    private static final int IDX_OPACITY = 7;
+    private static final int IDX_BLACK_FRAME = 8;
+    private static final int IDX_SIRI = 9;
+    private static final int IDX_CUSTOM_PACK = 10;
+    private static final int IDX_CUSTOM_DAY = 11;
+    private static final int IDX_CUSTOM_NIGHT = 12;
+    private static final int IDX_CUSTOM_CLASSIC_BIG = 13;
+    private static final int IDX_CUSTOM_SPORT_BIG = 14;
+    private static final int IDX_CUSTOM_CLASSIC_SMALL = 15;
+    private static final int IDX_CUSTOM_SPORT_SMALL = 16;
+    private static final int IDX_CUSTOM_LINK_BIG = 17;
+    private static final int IDX_BOOT_SCREEN = 18;
+    private static final int IDX_BOOT_ANIMATION = 19;
+
+    private static final String[] RESOLUTIONS = new String[]{
+        "1440x455", "1920x607", "1280x404", "1152x364", "720x228"
+    };
+    private static final String[] FPS_VALUES = new String[]{
+        "30", "60", "20", "15"
+    };
+    private static final String[] PHYSICAL_SIZES = new String[]{
+        "200x75", "292x110", "365x138", "146x55"
+    };
+    private static final String[] OPACITIES = new String[]{
+        "1.0", "0.8", "0.6", "0.4", "0.0"
+    };
+    private static final String[] POSITIONS = new String[]{
+        "left", "right", "top"
+    };
+    private static final String[] CUSTOM_PACK_VALUES = new String[]{
+        "auto", "off"
+    };
+    private static final String[] ALPHA_VALUES = new String[]{
+        "0", "20", "40", "50", "60", "80", "100"
+    };
+    private static final String[] PLACE_VALUES = new String[]{
+        "default", "left", "center", "right", "hidden"
+    };
+    private static final String[] BOOT_ENABLED_VALUES = new String[]{
+        "false", "true"
+    };
+    private static final String[] BOOT_ANIMATION_VALUES = new String[]{
+        "cupra", "stock"
+    };
+
+    private static final int[] DEFAULTS = new int[]{
+        0, 1, 0, 0, 0, 0, 0, 0, 1, 1,
+        0, 3, 3, 0, 0, 0, 0, 1, 1, 0
+    };
+    private static final int[] VALUES = new int[MODEL_COUNT];
+    private static final ChoiceModel[] choiceModels = new ChoiceModel[MODEL_COUNT];
+    private static final MenuItemController[] menuItems =
+        new MenuItemController[MODEL_COUNT];
+
+    private static final int[] SUBMENU_BITMAPS = new int[]{39, 39, 39, 39};
+    private static final int[] COMBO_BITMAPS = createComboBitmaps();
+    private static volatile IFrameworkAccess framework;
+    private static volatile MenuController menu;
+    private static volatile MenuItemController statusItem;
+    private static volatile boolean loaded;
+
+    private CarPlayConfigUi() {}
+
+    public static void mark(String event) {
+        FileOutputStream out = null;
+        try {
+            String line = System.currentTimeMillis() + " " + event + "\n";
+            out = new FileOutputStream("/tmp/carplay-v6-menu.state", true);
+            out.write(line.getBytes("UTF-8"));
+        } catch (Throwable t) {
+            /* Diagnostic marker only. */
+        } finally {
+            try { if (out != null) out.close(); } catch (Throwable t) {}
+        }
+    }
+
+    public static ConnectivityModelBank newBank() {
+        mark("newBank:begin");
+        reload();
+        ConnectivityModelBank bank = new Bank();
+        mark("newBank:ok");
+        return bank;
+    }
+
+    public static IDrawerController[] patchDrawerArray(
+            IDrawerController[] drawers, IFrameworkAccess fw, int terminal) {
+        framework = fw;
+        mark("factoryPatch:drawers:terminal=" + terminal);
+        if (drawers != null) {
+            Factory helper = new Factory(fw);
+            for (int i = 0; i < drawers.length; i++) {
+                if (drawers[i] instanceof DrawerController
+                        && ((DrawerController) drawers[i]).getID() == DRAWER_CM_OPT) {
+                    try {
+                        helper.patchOptionDrawer((DrawerController) drawers[i], terminal);
+                        mark("factoryPatch:drawers:patched");
+                    } catch (Throwable t) {
+                        mark("factoryPatch:drawers:failed=" + t);
+                        log("factory drawer patch failed: " + t);
+                    }
+                }
+            }
+        }
+        return drawers;
+    }
+
+    public static Screen patchScreen(
+            Screen screen, IFrameworkAccess fw, int id, int terminal) {
+        framework = fw;
+        if (id == SCREEN_ABOUT_CARPLAY && screen instanceof AbstractScreenWidget) {
+            try {
+                mark("factoryPatch:screen:2500140");
+                Factory helper = new Factory(fw);
+                reload();
+                helper.buildSettingsScreen(screen, terminal);
+                mark("factoryPatch:screen:built");
+            } catch (Throwable t) {
+                mark("factoryPatch:screen:failed=" + t);
+                log("factory settings screen failed: " + t);
+            }
+        }
+        return screen;
+    }
+
+    public static ConnectivityScreenFactory newFactory(IFrameworkAccess fw) {
+        mark("newFactory:begin");
+        framework = fw;
+        reload();
+        ConnectivityScreenFactory factory = new Factory(fw);
+        mark("newFactory:ok");
+        return factory;
+    }
+
+    private static int indexOfModel(int modelId) {
+        for (int i = 0; i < MODELS.length; i++) {
+            if (MODELS[i] == modelId) return i;
+        }
+        return -1;
+    }
+
+    private static synchronized void reload() {
+        for (int i = 0; i < VALUES.length; i++) VALUES[i] = DEFAULTS[i];
+        BufferedReader in = null;
+        try {
+            File f = new File(CONFIG_FILE);
+            if (f.exists()) {
+                in = new BufferedReader(new InputStreamReader(
+                    new FileInputStream(f), "UTF-8"));
+                String section = "";
+                String line;
+                while ((line = in.readLine()) != null) {
+                    int comment = line.indexOf(';');
+                    if (comment >= 0) line = line.substring(0, comment);
+                    comment = line.indexOf('#');
+                    if (comment >= 0) line = line.substring(0, comment);
+                    line = line.trim();
+                    if (line.length() == 0) continue;
+                    if (line.charAt(0) == '[') {
+                        int close = line.indexOf(']');
+                        section = close > 1
+                            ? line.substring(1, close).trim().toLowerCase()
+                            : "";
+                        continue;
+                    }
+                    int eq = line.indexOf('=');
+                    if (eq <= 0) continue;
+                    String key = line.substring(0, eq).trim().toLowerCase();
+                    String value = line.substring(eq + 1).trim();
+                    parse(section, key, value);
+                }
+            }
+        } catch (Throwable t) {
+            log("read config failed: " + t);
+        } finally {
+            try { if (in != null) in.close(); } catch (Throwable t) {}
+        }
+        reloadRgiManifestValues();
+        VALUES[IDX_MODE] = readMode();
+        loaded = true;
+        showAll();
+    }
+
+    private static void reloadRgiManifestValues() {
+        Process process = null;
+        BufferedReader reader = null;
+        BufferedReader errors = null;
+        try {
+            process = Runtime.getRuntime().exec(new String[]{
+                "/bin/sh", RGI_MENU_HELPER, "index"
+            });
+            reader = new BufferedReader(new InputStreamReader(
+                process.getInputStream(), "UTF-8"));
+            String line;
+            while ((line = reader.readLine()) != null) {
+                int eq = line.indexOf('=');
+                if (eq <= 0) continue;
+                String key = line.substring(0, eq).trim();
+                String value = line.substring(eq + 1).trim();
+                if ("day".equals(key)) {
+                    VALUES[IDX_CUSTOM_DAY] = match(value, ALPHA_VALUES, 3);
+                } else if ("night".equals(key)) {
+                    VALUES[IDX_CUSTOM_NIGHT] = match(value, ALPHA_VALUES, 3);
+                } else if ("classic_big".equals(key)) {
+                    VALUES[IDX_CUSTOM_CLASSIC_BIG] = parseMenuIndex(value, 0);
+                } else if ("sport_big".equals(key)) {
+                    VALUES[IDX_CUSTOM_SPORT_BIG] = parseMenuIndex(value, 0);
+                } else if ("classic_small".equals(key)) {
+                    VALUES[IDX_CUSTOM_CLASSIC_SMALL] = parseMenuIndex(value, 0);
+                } else if ("sport_small".equals(key)) {
+                    VALUES[IDX_CUSTOM_SPORT_SMALL] = parseMenuIndex(value, 0);
+                } else if ("link".equals(key)) {
+                    VALUES[IDX_CUSTOM_LINK_BIG] = "1".equals(value) ? 1 : 0;
+                }
+            }
+            errors = new BufferedReader(new InputStreamReader(
+                process.getErrorStream(), "UTF-8"));
+            while (errors.readLine() != null) {}
+            process.waitFor();
+        } catch (Throwable t) {
+            log("RGI manifest menu state unavailable: " + t);
+        } finally {
+            try { if (reader != null) reader.close(); } catch (Throwable t) {}
+            try { if (errors != null) errors.close(); } catch (Throwable t) {}
+            try { if (process != null) process.destroy(); } catch (Throwable t) {}
+        }
+    }
+
+    private static int parseMenuIndex(String value, int fallback) {
+        try {
+            int n = Integer.parseInt(value);
+            return n >= 0 && n < PLACE_VALUES.length ? n : fallback;
+        } catch (Throwable t) {
+            return fallback;
+        }
+    }
+
+    private static void parse(String section, String key, String value) {
+        if ("card".equals(section) && "enable".equals(key)) {
+            VALUES[IDX_CARD] = bool(value) ? 1 : 0;
+        } else if ("card".equals(section) && "position".equals(key)) {
+            VALUES[IDX_CARD_POS] = match(value, POSITIONS, 0);
+        } else if ("screen".equals(section) && "resolution".equals(key)) {
+            VALUES[IDX_RESOLUTION] = match(value, RESOLUTIONS, 0);
+        } else if ("screen".equals(section) && "fps".equals(key)) {
+            VALUES[IDX_FPS] = match(value, FPS_VALUES, 0);
+        } else if ("screen".equals(section) && "physical_size".equals(key)) {
+            VALUES[IDX_PHYSICAL] = match(value, PHYSICAL_SIZES, 0);
+        } else if ("rgi".equals(section) && "enable".equals(key)) {
+            VALUES[IDX_RGI] = bool(value) ? 1 : 0;
+        } else if ("rgi".equals(section) && "opacity".equals(key)) {
+            VALUES[IDX_OPACITY] = match(value, OPACITIES, 0);
+        } else if ("rgi".equals(section) && "black_frame".equals(key)) {
+            VALUES[IDX_BLACK_FRAME] = bool(value) ? 1 : 0;
+        } else if ("rgi".equals(section) && "custom_pack".equals(key)) {
+            VALUES[IDX_CUSTOM_PACK] = match(value, CUSTOM_PACK_VALUES, 0);
+        } else if ("siri".equals(section) && "short_press".equals(key)) {
+            VALUES[IDX_SIRI] = bool(value) ? 1 : 0;
+        } else if ("startup_logo".equals(section) && "enabled".equals(key)) {
+            VALUES[IDX_BOOT_SCREEN] = bool(value) ? 1 : 0;
+        } else if ("startup_logo".equals(section) && "animation".equals(key)) {
+            VALUES[IDX_BOOT_ANIMATION] = match(value, BOOT_ANIMATION_VALUES, 0);
+        }
+    }
+
+    private static boolean bool(String value) {
+        return "1".equals(value) || "true".equalsIgnoreCase(value)
+            || "on".equalsIgnoreCase(value) || "yes".equalsIgnoreCase(value);
+    }
+
+    private static int match(String value, String[] values, int fallback) {
+        for (int i = 0; i < values.length; i++) {
+            if (values[i].equalsIgnoreCase(value)) return i;
+        }
+        return fallback;
+    }
+
+    private static int readMode() {
+        String selected = readOneLine(MODE_SELECTED);
+        if ("mirror".equalsIgnoreCase(selected)) return 1;
+        if ("alt".equalsIgnoreCase(selected)) return 0;
+        return new File(MODE_MIRROR_MARKER).exists() ? 1 : 0;
+    }
+
+    private static String readOneLine(String path) {
+        BufferedReader in = null;
+        try {
+            in = new BufferedReader(new InputStreamReader(
+                new FileInputStream(path), "UTF-8"));
+            String line = in.readLine();
+            return line == null ? "" : line.trim();
+        } catch (Throwable t) {
+            return "";
+        } finally {
+            try { if (in != null) in.close(); } catch (Throwable t) {}
+        }
+    }
+
+    private static synchronized void applyValue(int index, int value) {
+        int before = VALUES[index];
+        if (before == value) return;
+        VALUES[index] = value;
+        boolean ok;
+        int statusText = TEXT_BASE + 47;
+        if (index == IDX_MODE) {
+            ok = run(new String[]{
+                "/bin/sh", MODE_HELPER, "apply", value == 1 ? "mirror" : "alt"
+            });
+        } else if (isBootSetting(index)) {
+            String[] pair = setting(index, value);
+            ok = run(new String[]{
+                "/bin/sh", CFG_HELPER, "set", pair[0], pair[1], pair[2]
+            });
+            if (ok && !run(new String[]{"/bin/sh", BOOT_HELPER, "apply"})) {
+                statusText = TEXT_BASE + 48;
+                log("saved startup-logo setting index=" + index
+                    + " but binary selection failed");
+            } else if (ok && VALUES[IDX_MODE] == 0) {
+                if (run(new String[]{"/bin/sh", APPLY_HELPER})) {
+                    statusText = TEXT_BASE + 45;
+                } else {
+                    statusText = TEXT_BASE + 48;
+                    log("startup-logo setting saved but runtime restart failed");
+                }
+            }
+        } else if (isManifestSetting(index)) {
+            ok = run(manifestCommand(index, value));
+        } else {
+            String[] pair = setting(index, value);
+            ok = run(new String[]{
+                "/bin/sh", CFG_HELPER, "set", pair[0], pair[1], pair[2]
+            });
+            if (ok && index != IDX_SIRI) {
+                if (VALUES[IDX_MODE] == 1) {
+                    statusText = TEXT_BASE + 49;
+                } else if (run(new String[]{"/bin/sh", APPLY_HELPER})) {
+                    statusText = isCarPlayReconnectSetting(index)
+                        ? TEXT_BASE + 46 : TEXT_BASE + 45;
+                } else {
+                    statusText = TEXT_BASE + 48;
+                    log("saved setting index=" + index
+                        + " but runtime hot apply failed");
+                }
+            }
+        }
+        if (!ok) {
+            log("failed to save setting index=" + index + " value=" + value);
+            VALUES[index] = before;
+            reload();
+            return;
+        }
+        setStatus(statusText);
+        log("saved setting index=" + index + " value=" + value
+            + " status=" + (statusText - TEXT_BASE));
+        showAll();
+    }
+
+    private static boolean isCarPlayReconnectSetting(int index) {
+        return index == IDX_CARD || index == IDX_CARD_POS
+            || index == IDX_RESOLUTION || index == IDX_PHYSICAL;
+    }
+
+    private static boolean isManifestSetting(int index) {
+        return index >= IDX_CUSTOM_DAY && index <= IDX_CUSTOM_LINK_BIG;
+    }
+
+    private static boolean isBootSetting(int index) {
+        return index == IDX_BOOT_SCREEN || index == IDX_BOOT_ANIMATION;
+    }
+
+    private static String[] manifestCommand(int index, int value) {
+        if (index == IDX_CUSTOM_DAY || index == IDX_CUSTOM_NIGHT) {
+            return new String[]{
+                "/bin/sh", RGI_MENU_HELPER, "set-alpha",
+                index == IDX_CUSTOM_DAY ? "day" : "night",
+                ALPHA_VALUES[value]
+            };
+        }
+        if (index == IDX_CUSTOM_LINK_BIG) {
+            return new String[]{
+                "/bin/sh", RGI_MENU_HELPER, "set-link",
+                value == 1 ? "on" : "off"
+            };
+        }
+        String layout = "classic_big";
+        if (index == IDX_CUSTOM_SPORT_BIG) layout = "sport_big";
+        else if (index == IDX_CUSTOM_CLASSIC_SMALL) layout = "classic_small";
+        else if (index == IDX_CUSTOM_SPORT_SMALL) layout = "sport_small";
+        return new String[]{
+            "/bin/sh", RGI_MENU_HELPER, "set-layout",
+            layout, PLACE_VALUES[value]
+        };
+    }
+
+    private static void setStatus(int textId) {
+        MenuItemController item = statusItem;
+        if (item == null) return;
+        try { item.setLabelId(textId); } catch (Throwable t) {}
+    }
+
+    private static String[] setting(int index, int value) {
+        if (index == IDX_CARD) {
+            return new String[]{"card", "enable", value != 0 ? "true" : "false"};
+        }
+        if (index == IDX_CARD_POS) {
+            return new String[]{"card", "position", POSITIONS[value]};
+        }
+        if (index == IDX_RESOLUTION) {
+            return new String[]{"screen", "resolution", RESOLUTIONS[value]};
+        }
+        if (index == IDX_FPS) {
+            return new String[]{"screen", "fps", FPS_VALUES[value]};
+        }
+        if (index == IDX_PHYSICAL) {
+            return new String[]{"screen", "physical_size", PHYSICAL_SIZES[value]};
+        }
+        if (index == IDX_RGI) {
+            return new String[]{"rgi", "enable", value != 0 ? "true" : "false"};
+        }
+        if (index == IDX_OPACITY) {
+            return new String[]{"rgi", "opacity", OPACITIES[value]};
+        }
+        if (index == IDX_BLACK_FRAME) {
+            return new String[]{"rgi", "black_frame", value != 0 ? "1" : "0"};
+        }
+        if (index == IDX_CUSTOM_PACK) {
+            return new String[]{"rgi", "custom_pack",
+                CUSTOM_PACK_VALUES[value]};
+        }
+        if (index == IDX_BOOT_SCREEN) {
+            return new String[]{"startup_logo", "enabled",
+                BOOT_ENABLED_VALUES[value]};
+        }
+        if (index == IDX_BOOT_ANIMATION) {
+            return new String[]{"startup_logo", "animation",
+                BOOT_ANIMATION_VALUES[value]};
+        }
+        return new String[]{"siri", "short_press", value != 0 ? "true" : "false"};
+    }
+
+    private static boolean run(String[] command) {
+        Process process = null;
+        try {
+            process = Runtime.getRuntime().exec(command);
+            int rc = process.waitFor();
+            return rc == 0;
+        } catch (Throwable t) {
+            log("command failed: " + t);
+            return false;
+        } finally {
+            try { if (process != null) process.destroy(); } catch (Throwable t) {}
+        }
+    }
+
+    private static void log(String message) {
+        try {
+            Log.w(TAG, message);
+        } catch (Throwable t) {
+            System.err.println("CarPlayV6Cfg: " + message);
+        }
+    }
+
+    private static synchronized void showAll() {
+        for (int i = 0; i < MODELS.length; i++) {
+            ChoiceModel model = choiceModels[i];
+            if (model != null) {
+                try { model.setValue(VALUES[i]); } catch (Throwable t) {}
+            }
+        }
+    }
+
+    private static ChoiceModel createModelFor(final int index) {
+        final ChoiceModel model = new ChoiceModel(MODELS[index]);
+        model.setChoiceListener(new DefaultChoiceListener() {
+            public void itemSelected(int id, int value, int unused, int terminal) {
+                try {
+                    model.setValue(value);
+                    applyValue(index, value);
+                } catch (Throwable t) {
+                    log("selection failed: " + t);
+                }
+            }
+        });
+        model.setValue(VALUES[index]);
+        choiceModels[index] = model;
+        return model;
+    }
+
+    private static int[] createComboBitmaps() {
+        int[] b = new int[44];
+        for (int i = 0; i < 42; i++) b[i] = 127;
+        b[42] = 129;
+        b[43] = 332;
+        return b;
+    }
+
+    static final class Bank extends ConnectivityModelBank {
+        Bank() {
+            int need = MODEL_BASE % 100000 + MODEL_COUNT;
+            if (this.models.length < need) {
+                HMIModel[] grown = new HMIModel[need];
+                System.arraycopy(this.models, 0, grown, 0, this.models.length);
+                this.models = grown;
+            }
+            int origLen = this.modelIDs.length;
+            int[] ids = new int[origLen + MODELS.length];
+            System.arraycopy(this.modelIDs, 0, ids, 0, origLen);
+            for (int i = 0; i < MODELS.length; i++) {
+                ids[origLen + i] = MODELS[i];
+            }
+            this.modelIDs = ids;
+        }
+
+        protected synchronized void createModel(int i) {
+            for (int k = 0; k < MODELS.length; k++) {
+                if (i == MODELS[k] % 100000) {
+                    if (this.models[i] == null) {
+                        this.models[i] = createModelFor(k);
+                    }
+                    return;
+                }
+            }
+            super.createModel(i);
+        }
+    }
+
+    static final class Factory extends ConnectivityScreenFactory {
+        Factory(IFrameworkAccess fw) { super(fw); }
+
+        public IDrawerController[] getOptionDrawers(int terminal) {
+            mark("getOptionDrawers:begin");
+            IDrawerController[] drawers = super.getOptionDrawers(terminal);
+            mark("getOptionDrawers:count=" + (drawers == null ? -1 : drawers.length));
+            if (drawers != null) {
+                for (int i = 0; i < drawers.length; i++) {
+                    if (drawers[i] instanceof DrawerController
+                            && ((DrawerController) drawers[i]).getID() == DRAWER_CM_OPT) {
+                        try {
+                            patchOptionDrawer((DrawerController) drawers[i], terminal);
+                            mark("optionDrawer:patched");
+                        } catch (Throwable t) {
+                            mark("optionDrawer:failed=" + t);
+                            log("option drawer patch failed: " + t);
+                        }
+                    }
+                }
+            }
+            return drawers;
+        }
+
+        protected Screen createScreen(int id, int terminal) {
+            Screen screen = super.createScreen(id, terminal);
+            if (id == SCREEN_ABOUT_CARPLAY) {
+                try {
+                    mark("createScreen:2500140");
+                    reload();
+                    buildSettingsScreen(screen, terminal);
+                    mark("settingsScreen:built");
+                } catch (Throwable t) {
+                    mark("settingsScreen:failed=" + t);
+                    log("settings screen build failed: " + t);
+                }
+            }
+            return screen;
+        }
+
+        public String getText(int id) {
+            String text = super.getText(id);
+            if ((text == null || text.length() == 0)
+                    && id >= TEXT_BASE && id <= TEXT_END) {
+                return FALLBACK_TEXTS[id - TEXT_BASE];
+            }
+            if ((text == null || text.length() == 0)
+                    && id >= TEXT2_BASE
+                    && id < TEXT2_BASE + FALLBACK2_TEXTS.length) {
+                return FALLBACK2_TEXTS[id - TEXT2_BASE];
+            }
+            if ((text == null || text.length() == 0)
+                    && id >= TEXT3_BASE
+                    && id < TEXT3_BASE + FALLBACK3_TEXTS.length) {
+                return FALLBACK3_TEXTS[id - TEXT3_BASE];
+            }
+            return text;
+        }
+
+        public int getTextStatus(int id) {
+            int status = super.getTextStatus(id);
+            if (status == 0 && id >= TEXT_BASE && id <= TEXT_END) return 8;
+            if (status == 0 && id >= TEXT2_BASE
+                    && id < TEXT2_BASE + FALLBACK2_TEXTS.length) return 8;
+            if (status == 0 && id >= TEXT3_BASE
+                    && id < TEXT3_BASE + FALLBACK3_TEXTS.length) return 8;
+            return status;
+        }
+
+        private void patchOptionDrawer(DrawerController drawer, int terminal) {
+            Object main = drawer.getDrawerMain();
+            if (!(main instanceof AbstractWidgetController)) return;
+            AbstractWidgetController mainCtrl = (AbstractWidgetController) main;
+            if (mainCtrl.getChildrenSize() == 0) return;
+            AbstractWidget first = mainCtrl.getChild(0);
+            if (!(first instanceof MenuController)) return;
+            MenuController optionMenu = (MenuController) first;
+
+            MenuItemController oldCarPlay = null;
+            MenuItemController reference = null;
+            List children = optionMenu.getChildren();
+            for (int i = 0; i < children.size(); i++) {
+                Object child = children.get(i);
+                if (child instanceof MenuItemController) {
+                    MenuItemController item = (MenuItemController) child;
+                    if (item.getEvent() == EVENT_ABOUT_CARPLAY) oldCarPlay = item;
+                    else if (item.getEvent() == EVENT_WLAN_SETTINGS) reference = item;
+                }
+            }
+
+            MenuItemController item = new MenuItemController();
+            CompositeRendererHigh renderer = new CompositeRendererHigh(item);
+            item.setRenderer(renderer);
+            item.setBitmaps(reference != null && reference.getBitmapIndices() != null
+                ? reference.getBitmapIndices() : SUBMENU_BITMAPS);
+            renderer.setFonts(reference != null
+                && reference.getRenderer() instanceof AbstractRendererHigh
+                && ((AbstractRendererHigh) reference.getRenderer()).getFonts() != null
+                ? ((AbstractRendererHigh) reference.getRenderer()).getFonts()
+                : FontFactory.getFonts(0, terminal, getFramework()));
+            item.setEvent(EVENT_ABOUT_CARPLAY);
+            item.setLabelId(TEXT_BASE);
+            item.setGlassplateInsetsBottom(6);
+            item.setGlassplateInsetsTop(7);
+            item.setInternalID(INTERNAL_ID_OPT_CARPLAY);
+            item.setType(MenuItemController.TYPE_SUBMENU);
+            item.setWidgetID(1);
+
+            if (reference != null) {
+                int index = optionMenu.getChildren().indexOf(reference);
+                optionMenu.addWithPosition(item, index + 1);
+            } else {
+                optionMenu.add(item);
+            }
+            if (oldCarPlay != null) optionMenu.remove(oldCarPlay);
+
+            PropertyObject[] props = drawer.getPropertyObjects();
+            if (props != null) {
+                PropertyObject replacement = new PropertyObject(
+                    item, 1, -2, -2,
+                    new int[]{IDrawerContextConnectivity.CONTEXT_CONNECTIVITY_CONNECTIVITY},
+                    null, null, null, null);
+                boolean replaced = false;
+                PropertyObject[] updated = new PropertyObject[props.length];
+                for (int i = 0; i < props.length; i++) {
+                    if (oldCarPlay != null && props[i] != null
+                            && props[i].getWidget() == oldCarPlay) {
+                        updated[i] = replacement;
+                        replaced = true;
+                    } else {
+                        updated[i] = props[i];
+                    }
+                }
+                if (!replaced) {
+                    PropertyObject[] grown = new PropertyObject[props.length + 1];
+                    System.arraycopy(updated, 0, grown, 0, updated.length);
+                    grown[grown.length - 1] = replacement;
+                    updated = grown;
+                }
+                drawer.setPropertyObjects(updated);
+            }
+        }
+
+        private MenuItemController checkbox(int terminal, int index, int label,
+                                            int hint, int internalId) {
+            MenuItemController item = new MenuItemController();
+            CompositeRendererHigh renderer = new CompositeRendererHigh(item);
+            item.setRenderer(renderer);
+            renderer.setFonts(FontFactory.getFonts(0, terminal, getFramework()));
+            item.setModelID(MODELS[index]);
+            item.setMapping(new int[][]{{0}, {1}});
+            item.setLabelId(label);
+            item.setInfolineTextIdEnabled(hint);
+            item.setHasInfolineDisclaimer(false);
+            item.setGlassplateInsetsBottom(6);
+            item.setGlassplateInsetsTop(7);
+            item.setInternalID(internalId);
+            item.setType(MenuItemController.TYPE_CHECKBOX);
+            item.setWidgetID(1);
+            return item;
+        }
+
+        private MenuItemController combo(int terminal, int index, int label,
+                                         int[] choices, int hint, int internalId) {
+            MenuItemController item = new MenuItemController();
+            CompositeRendererHigh renderer = new CompositeRendererHigh(item);
+            item.setRenderer(renderer);
+            item.setBitmaps(COMBO_BITMAPS);
+            renderer.setFonts(FontFactory.getFonts(3, terminal, getFramework()));
+            item.setModelID(MODELS[index]);
+            item.setLabelId(label);
+            item.setTextIds(choices);
+            item.setInfolineTextIdEnabled(hint);
+            item.setHasInfolineDisclaimer(false);
+            item.setGlassplateInsetsBottom(6);
+            item.setGlassplateInsetsTop(7);
+            item.setInternalID(internalId);
+            item.setType(MenuItemController.TYPE_COMBO_BOX);
+            item.setWidgetID(1);
+            return item;
+        }
+
+        private void buildSettingsScreen(Screen screenObject, int terminal) {
+            if (!(screenObject instanceof AbstractScreenWidget)) return;
+            AbstractScreenWidget screen = (AbstractScreenWidget) screenObject;
+            updateScreenTitle(screen, TEXT_BASE);
+            Object mainArea = screen.getMainArea();
+            if (!(mainArea instanceof AbstractWidgetController)) return;
+            AbstractWidgetController mainCtrl = (AbstractWidgetController) mainArea;
+            MenuController pageMenu = null;
+            for (int i = 0; i < mainCtrl.getChildrenSize(); i++) {
+                if (mainCtrl.getChild(i) instanceof MenuController) {
+                    pageMenu = (MenuController) mainCtrl.getChild(i);
+                    break;
+                }
+            }
+            if (pageMenu == null) return;
+            menu = pageMenu;
+
+            List children = pageMenu.getChildren();
+            for (int i = children.size() - 1; i >= 0; i--) {
+                Object child = children.get(i);
+                if (child instanceof MultiLineMenuItemController
+                        || child instanceof MenuItemController) {
+                    pageMenu.remove((AbstractWidget) child);
+                }
+            }
+
+            InfolineTimerController timer = pageMenu.getInfolineTimer();
+            if (timer != null) timer.setStartTimerAutomatically(true);
+            InfolineController infoline = pageMenu.getInfoline();
+            if (infoline != null && infoline.getInfolineRenderer() != null) {
+                infoline.getInfolineRenderer().setAutoWrap(StringUtility.WRAP_MODE_STANDARD);
+            }
+
+            int pos = 0;
+            MenuItemController modeItem = combo(terminal, IDX_MODE, TEXT_BASE + 1,
+                new int[]{TEXT_BASE + 2, TEXT_BASE + 3}, TEXT_BASE + 4, 2509950);
+            register(screen, IDX_MODE, modeItem);
+            pageMenu.addWithPosition(modeItem, pos++);
+            menuItems[IDX_MODE] = modeItem;
+
+            MenuItemController cardItem = checkbox(terminal, IDX_CARD, TEXT_BASE + 5,
+                TEXT_BASE + 6, 2509951);
+            register(screen, IDX_CARD, cardItem);
+            pageMenu.addWithPosition(cardItem, pos++);
+            menuItems[IDX_CARD] = cardItem;
+
+            MenuItemController cardPosItem = combo(terminal, IDX_CARD_POS, TEXT_BASE + 7,
+                new int[]{TEXT_BASE + 8, TEXT_BASE + 9, TEXT_BASE + 10},
+                TEXT_BASE + 11, 2509952);
+            register(screen, IDX_CARD_POS, cardPosItem);
+            pageMenu.addWithPosition(cardPosItem, pos++);
+            menuItems[IDX_CARD_POS] = cardPosItem;
+
+            MenuItemController resolutionItem = combo(terminal, IDX_RESOLUTION, TEXT_BASE + 12,
+                new int[]{TEXT_BASE + 13, TEXT_BASE + 14, TEXT_BASE + 15,
+                    TEXT_BASE + 16, TEXT_BASE + 17},
+                TEXT_BASE + 18, 2509953);
+            register(screen, IDX_RESOLUTION, resolutionItem);
+            pageMenu.addWithPosition(resolutionItem, pos++);
+            menuItems[IDX_RESOLUTION] = resolutionItem;
+
+            MenuItemController fpsItem = combo(terminal, IDX_FPS, TEXT_BASE + 19,
+                new int[]{TEXT_BASE + 20, TEXT_BASE + 21, TEXT_BASE + 22,
+                    TEXT_BASE + 23}, TEXT_BASE + 24, 2509954);
+            register(screen, IDX_FPS, fpsItem);
+            pageMenu.addWithPosition(fpsItem, pos++);
+            menuItems[IDX_FPS] = fpsItem;
+
+            MenuItemController physicalItem = combo(terminal, IDX_PHYSICAL, TEXT_BASE + 25,
+                new int[]{TEXT_BASE + 26, TEXT_BASE + 27, TEXT_BASE + 28,
+                    TEXT_BASE + 29}, TEXT_BASE + 30, 2509955);
+            register(screen, IDX_PHYSICAL, physicalItem);
+            pageMenu.addWithPosition(physicalItem, pos++);
+            menuItems[IDX_PHYSICAL] = physicalItem;
+
+            MenuItemController rgiItem = checkbox(terminal, IDX_RGI, TEXT_BASE + 31,
+                TEXT_BASE + 32, 2509956);
+            register(screen, IDX_RGI, rgiItem);
+            pageMenu.addWithPosition(rgiItem, pos++);
+            menuItems[IDX_RGI] = rgiItem;
+
+            MenuItemController opacityItem = combo(terminal, IDX_OPACITY, TEXT_BASE + 33,
+                new int[]{TEXT_BASE + 34, TEXT_BASE + 35, TEXT_BASE + 36,
+                    TEXT_BASE + 37, TEXT_BASE + 38},
+                TEXT_BASE + 39, 2509957);
+            register(screen, IDX_OPACITY, opacityItem);
+            pageMenu.addWithPosition(opacityItem, pos++);
+            menuItems[IDX_OPACITY] = opacityItem;
+
+            MenuItemController blackFrameItem = checkbox(terminal, IDX_BLACK_FRAME,
+                TEXT_BASE + 40, TEXT_BASE + 41, 2509958);
+            register(screen, IDX_BLACK_FRAME, blackFrameItem);
+            pageMenu.addWithPosition(blackFrameItem, pos++);
+            menuItems[IDX_BLACK_FRAME] = blackFrameItem;
+
+            MenuItemController siriItem = checkbox(terminal, IDX_SIRI, TEXT_BASE + 42,
+                TEXT_BASE + 43, 2509959);
+            register(screen, IDX_SIRI, siriItem);
+            pageMenu.addWithPosition(siriItem, pos++);
+            menuItems[IDX_SIRI] = siriItem;
+
+            MenuItemController bootScreenItem = combo(terminal, IDX_BOOT_SCREEN,
+                TEXT3_BASE, new int[]{TEXT3_BASE + 1, TEXT3_BASE + 2},
+                TEXT3_BASE + 3, 2509969);
+            register(screen, IDX_BOOT_SCREEN, bootScreenItem);
+            pageMenu.addWithPosition(bootScreenItem, pos++);
+            menuItems[IDX_BOOT_SCREEN] = bootScreenItem;
+
+            MenuItemController bootAnimationItem = combo(terminal, IDX_BOOT_ANIMATION,
+                TEXT3_BASE + 4,
+                new int[]{TEXT3_BASE + 5, TEXT3_BASE + 6},
+                TEXT3_BASE + 7, 2509970);
+            register(screen, IDX_BOOT_ANIMATION, bootAnimationItem);
+            pageMenu.addWithPosition(bootAnimationItem, pos++);
+            menuItems[IDX_BOOT_ANIMATION] = bootAnimationItem;
+
+            MenuItemController customPackItem = combo(terminal, IDX_CUSTOM_PACK,
+                TEXT2_BASE, new int[]{TEXT2_BASE + 1, TEXT2_BASE + 2},
+                TEXT2_BASE + 3, 2509961);
+            register(screen, IDX_CUSTOM_PACK, customPackItem);
+            pageMenu.addWithPosition(customPackItem, pos++);
+            menuItems[IDX_CUSTOM_PACK] = customPackItem;
+
+            MenuItemController customDayItem = combo(terminal, IDX_CUSTOM_DAY,
+                TEXT2_BASE + 4,
+                new int[]{TEXT2_BASE + 5, TEXT2_BASE + 6, TEXT2_BASE + 7,
+                    TEXT2_BASE + 8, TEXT2_BASE + 9, TEXT2_BASE + 10,
+                    TEXT2_BASE + 11},
+                TEXT2_BASE + 12, 2509962);
+            register(screen, IDX_CUSTOM_DAY, customDayItem);
+            pageMenu.addWithPosition(customDayItem, pos++);
+            menuItems[IDX_CUSTOM_DAY] = customDayItem;
+
+            MenuItemController customNightItem = combo(terminal, IDX_CUSTOM_NIGHT,
+                TEXT2_BASE + 13,
+                new int[]{TEXT2_BASE + 14, TEXT2_BASE + 15, TEXT2_BASE + 16,
+                    TEXT2_BASE + 17, TEXT2_BASE + 18, TEXT2_BASE + 19,
+                    TEXT2_BASE + 20},
+                TEXT2_BASE + 21, 2509963);
+            register(screen, IDX_CUSTOM_NIGHT, customNightItem);
+            pageMenu.addWithPosition(customNightItem, pos++);
+            menuItems[IDX_CUSTOM_NIGHT] = customNightItem;
+
+            int[] placeOptions = new int[]{
+                TEXT2_BASE + 23, TEXT2_BASE + 24, TEXT2_BASE + 25,
+                TEXT2_BASE + 26, TEXT2_BASE + 27
+            };
+            MenuItemController classicBigItem = combo(terminal,
+                IDX_CUSTOM_CLASSIC_BIG, TEXT2_BASE + 22, placeOptions,
+                TEXT2_BASE + 28, 2509964);
+            register(screen, IDX_CUSTOM_CLASSIC_BIG, classicBigItem);
+            pageMenu.addWithPosition(classicBigItem, pos++);
+            menuItems[IDX_CUSTOM_CLASSIC_BIG] = classicBigItem;
+
+            MenuItemController sportBigItem = combo(terminal,
+                IDX_CUSTOM_SPORT_BIG, TEXT2_BASE + 29,
+                new int[]{TEXT2_BASE + 30, TEXT2_BASE + 31, TEXT2_BASE + 32,
+                    TEXT2_BASE + 33, TEXT2_BASE + 34},
+                TEXT2_BASE + 35, 2509965);
+            register(screen, IDX_CUSTOM_SPORT_BIG, sportBigItem);
+            pageMenu.addWithPosition(sportBigItem, pos++);
+            menuItems[IDX_CUSTOM_SPORT_BIG] = sportBigItem;
+
+            MenuItemController classicSmallItem = combo(terminal,
+                IDX_CUSTOM_CLASSIC_SMALL, TEXT2_BASE + 36,
+                new int[]{TEXT2_BASE + 37, TEXT2_BASE + 38, TEXT2_BASE + 39,
+                    TEXT2_BASE + 40, TEXT2_BASE + 41},
+                TEXT2_BASE + 42, 2509966);
+            register(screen, IDX_CUSTOM_CLASSIC_SMALL, classicSmallItem);
+            pageMenu.addWithPosition(classicSmallItem, pos++);
+            menuItems[IDX_CUSTOM_CLASSIC_SMALL] = classicSmallItem;
+
+            MenuItemController sportSmallItem = combo(terminal,
+                IDX_CUSTOM_SPORT_SMALL, TEXT2_BASE + 43,
+                new int[]{TEXT2_BASE + 44, TEXT2_BASE + 45, TEXT2_BASE + 46,
+                    TEXT2_BASE + 47, TEXT2_BASE + 48},
+                TEXT2_BASE + 49, 2509967);
+            register(screen, IDX_CUSTOM_SPORT_SMALL, sportSmallItem);
+            pageMenu.addWithPosition(sportSmallItem, pos++);
+            menuItems[IDX_CUSTOM_SPORT_SMALL] = sportSmallItem;
+
+            MenuItemController linkBigItem = combo(terminal,
+                IDX_CUSTOM_LINK_BIG, TEXT2_BASE + 50,
+                new int[]{TEXT2_BASE + 51, TEXT2_BASE + 52},
+                TEXT2_BASE + 53, 2509968);
+            register(screen, IDX_CUSTOM_LINK_BIG, linkBigItem);
+            pageMenu.addWithPosition(linkBigItem, pos++);
+            menuItems[IDX_CUSTOM_LINK_BIG] = linkBigItem;
+
+            MenuItemController statusItem = new MenuItemController();
+            CompositeRendererHigh statusRenderer =
+                new CompositeRendererHigh(statusItem);
+            statusItem.setRenderer(statusRenderer);
+            statusRenderer.setFonts(FontFactory.getFonts(0, terminal, getFramework()));
+            statusItem.setLabelId(TEXT_BASE + 44);
+            statusItem.setGlassplateInsetsBottom(6);
+            statusItem.setGlassplateInsetsTop(7);
+            statusItem.setInternalID(2509960);
+            statusItem.setType(MenuItemController.TYPE_LABEL);
+            statusItem.setWidgetID(1);
+            CarPlayConfigUi.statusItem = statusItem;
+            pageMenu.addWithPosition(statusItem, pos++);
+
+            showAll();
+        }
+
+        private void register(AbstractScreenWidget screen, int index, HMIView item) {
+            registerView(screen, MODELS[index], item);
+        }
+
+        private void updateScreenTitle(AbstractScreenWidget screen, int titleTextId) {
+            for (int i = 0; i < screen.getChildrenSize(); i++) {
+                AbstractWidget child = screen.getChild(i);
+                if (child.getRole() == 2 && child instanceof AbstractWidgetController) {
+                    AbstractWidgetController titleArea = (AbstractWidgetController) child;
+                    if (titleArea.getChildrenSize() > 0
+                            && titleArea.getChild(0) instanceof AbstractWidgetController) {
+                        AbstractWidgetController titleBar =
+                            (AbstractWidgetController) titleArea.getChild(0);
+                        for (int j = 0; j < titleBar.getChildrenSize(); j++) {
+                            AbstractWidget widget = titleBar.getChild(j);
+                            if (widget instanceof LabelController && widget.getRole() == 0) {
+                                ((LabelController) widget).setTextIds(new int[]{titleTextId});
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        private void registerView(AbstractScreenWidget screen, int modelId, HMIView item) {
+            int[] ids = screen.getViewIDs();
+            if (ids == null) ids = new int[0];
+            HMIView[][] views = new HMIView[ids.length + 1][];
+            int[] newIds = new int[ids.length + 1];
+            int out = 0;
+            boolean placed = false;
+            for (int i = 0; i < ids.length; i++) {
+                if (!placed && ids[i] > modelId) {
+                    newIds[out] = modelId;
+                    views[out++] = new HMIView[]{item};
+                    placed = true;
+                }
+                newIds[out] = ids[i];
+                views[out++] = screen.findViews(ids[i]);
+            }
+            if (!placed) {
+                newIds[out] = modelId;
+                views[out] = new HMIView[]{item};
+            }
+            screen.setViews(newIds, views);
+        }
+    }
+}

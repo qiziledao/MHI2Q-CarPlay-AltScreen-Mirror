@@ -1,0 +1,180 @@
+# CarPlay V6.5 SecondScreenLogo 实车测试清单
+
+## 测试前
+
+- 原车 CarPlay 能正常连接、发声、通话和使用 Siri。
+- SD 卡根目录直接包含 `Toolbox/`、`config.ini` 和 `RGI/`。
+- 只插一张 Toolbox SD 卡，测试期间保持供电。
+- 保留已验证的 V6.0 备份和 V6.1 候选包。
+
+## 第一步：更新 Toolbox
+
+1. 长按 MENU 进入软件更新。
+2. 选择 `MQB Coding Toolbox V6.5 SecondScreenLogo`。
+3. 等更新结束并重新打开绿色菜单。
+
+进入：
+
+```text
+MQBCoding > Customization > CarPlay V6
+```
+
+此时应当只看到：
+
+```text
+INSTALL / UPDATE - default CarPlay display
+UNINSTALL / RESTORE FACTORY - press twice
+```
+
+如果仍看到 `CarPlay Settings`、`TEST PREFLIGHT`、模式切换或日志按钮，说明
+Toolbox 没有更新成功，不要继续。
+
+## 第二步：安装
+
+按一次：
+
+```text
+INSTALL / UPDATE - default CarPlay display
+```
+
+等待：
+
+```text
+RESULT: SUCCESS
+```
+
+完成后完整重启车机。
+
+## 第三步：原生菜单
+
+进入：
+
+```text
+连接管理器 > 选项 > 关于 Apple CarPlay
+```
+
+确认能看到：
+
+- 显示模式
+- 手机转向卡片开关与位置
+- 第二屏分辨率、帧率和物理尺寸
+- RGI 开关、透明度和原车黑框
+- 自定义 RGI 包：自动 / 关闭
+- 自定义卡片白天/黑夜透明度
+- 四种布局的卡片位置和大地图位置联动
+- 第二屏开机动画开关
+- 第二屏动画选择：Cupra SQ5 / 原厂
+- Siri 短按
+
+## 第四步：FPS 自动热应用
+
+1. 在原生菜单把帧率从 30 改为 60。
+2. 不要进入绿色菜单。
+3. 等待第二屏自动重新出现。
+4. 确认车机没有完整重启。
+5. 菜单底部应提示设置已保存并自动应用。
+
+状态文件可检查：
+
+```text
+MMI-Cockpit-Carplay/logs/v6/hotapply_<时间>/
+```
+
+其中应包含：
+
+```text
+FPS/display state : APPLIED
+reboot_required=NO
+RESULT: SUCCESS
+```
+
+## 第五步：RGI 自动热应用
+
+修改 RGI 开关或透明度，确认第二屏 runtime 自动恢复，不需要完整重启车机。
+
+## 第六步：自定义 RGI 包
+
+1. 在 MMI 菜单选择 `自定义 RGI 包 > 关闭`。
+2. 确认自定义卡片消失，内置 RGI 箭头按普通 RGI 设置显示。
+3. 再选择 `自动`，确认自定义格式 2 卡片恢复。
+4. 修改白天或黑夜透明度，确认卡片外观自动刷新。
+5. 修改四种布局的位置或选择隐藏，切换仪表地图布局检查效果。
+6. 打开 `经典/运动大地图位置联动`，移动经典大地图位置，确认运动大地图同步。
+
+如果自定义包是格式 1，MMI 只控制自动/关闭；格式 1 的外观仍由包内图片决定。
+
+## 第七步：卡片和分辨率
+
+修改卡片位置、分辨率或物理尺寸后，原生菜单应提示重新连接 CarPlay。
+拔出并重新连接 iPhone 一次即可，不需要完整重启车机。
+
+## 第八步：需要 HMI 重启的项目
+
+以下项目仍属于 HMI 或模式所有权，修改后需要 HMI/车机重启：
+
+- Siri 短按
+- CarPlay 直显 / MMI Mirror 切换
+
+先保持 CarPlay 直显作为默认模式，最后再测试 MMI Mirror。
+
+## 第九步：MMI Mirror 最大化和运动左对齐
+
+切换到 MMI Mirror 后分别检查：
+
+- 经典大地图应明显大于 V6.3 的 `0.63` 缩放。
+- 经典小地图、运动大地图应保持完整可见。
+- 运动小地图应贴近左侧，并尽量完整显示可操作区域。
+- 若画面超出可见区，先记录 MMI Mirror 日志，再只调整
+  `Toolbox/apps/mmi-mirror/config.local` 的 sport-small offset。
+
+当前版本不宣称支持 MMI Mirror 方向盘滚轮缩放。
+
+## 第十步：第二屏开机动画
+
+1. 保持 CarPlay 直显模式。
+2. 在 MMI 菜单把 `第二屏开机动画` 设为 `开启`。
+3. 把 `第二屏动画选择` 选为 `Cupra SQ5`。
+4. 菜单保存后第二屏 runtime 自动重启，检查是否播放 Cupra SQ5 动画。
+5. 将 `第二屏开机动画` 设为 `关闭`，确认再次启动时直接进入 CarPlay。
+6. 将动画选择设为 `原厂` 并开启，确认原厂启动动画恢复。
+
+日志应包含：
+
+```text
+STARTUP_LOGO=APPLIED enabled=1 animation=cupra
+PHASE=STARTUP_LOGO_BEGIN
+PHASE=STARTUP_LOGO_END
+```
+
+## 第十一步：恢复演练
+
+进入绿色菜单：
+
+```text
+MQBCoding > Customization > CarPlay V6
+> UNINSTALL / RESTORE FACTORY - press twice
+```
+
+第一次按下只进入确认状态，不会修改车机。第二次按下才开始恢复原厂。
+等待：
+
+```text
+RESULT: SUCCESS
+```
+
+然后完整重启，确认原厂 CarPlay 正常。
+
+## 停止条件
+
+- 绿色菜单仍显示旧的配置入口。
+- 安装或热应用结果不是 `RESULT: SUCCESS`。
+- 仪表黑屏、花屏或持续闪烁。
+- 原车 CarPlay、电话、音频或方向盘按键异常。
+- `reboot_required=YES` 出现在本应热应用成功的 FPS/RGI 操作中。
+
+## 恢复
+
+- 热应用失败：完整重启一次，然后检查
+  `MMI-Cockpit-Carplay/logs/v6/hotapply_<时间>/`。
+- 安装失败：安装器会自动尝试恢复原厂。
+- 系统异常：双击 `UNINSTALL / RESTORE FACTORY`。

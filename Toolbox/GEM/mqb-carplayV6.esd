@@ -1,0 +1,32 @@
+###########################################################################################
+#
+# CarPlay V6.2 - minimal Green Menu
+#
+# Main -> MQBCoding -> Customization -> CarPlay V6
+#
+###########################################################################################
+
+screen "CarPlay V6" Customization
+
+keyValue
+    value    String sys 0x00000000 0
+    label    "V6.5 SecondScreenLogo - install, uninstall and restore only"
+    poll     0
+
+keyValue
+    value    String sys 0x00000000 0
+    label    "All normal settings are in Connection Manager > About Apple CarPlay."
+    poll     0
+
+keyValue
+    value    String sys 0x00000000 0
+    label    "----------------------------------------"
+    poll     0
+
+script
+   value    sys 1 0x0100 "/eso/hmi/engdefs/scripts/mqb/carplay_v6_install_alt.sh"
+   label    "INSTALL / UPDATE - default CarPlay display"
+
+script
+   value    sys 1 0x0100 "/eso/hmi/engdefs/scripts/mqb/carplay_v6_uninstall.sh"
+   label    "UNINSTALL / RESTORE FACTORY - press twice"

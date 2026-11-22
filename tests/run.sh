@@ -1,0 +1,571 @@
+#!/bin/sh
+# Offline regression tests for V6.5 native controls and second-screen startup logos.
+# Runs on macOS/Linux without a head unit. No vehicle files are touched.
+set -u
+
+HERE=$(CDPATH= cd "${0%/*}" 2>/dev/null && pwd) || exit 2
+WORKSPACE=$(CDPATH= cd "$HERE/.." 2>/dev/null && pwd) || exit 2
+PACKAGE="$WORKSPACE"
+APPLY="$PACKAGE/Toolbox/scripts/carplay_apply_runtime.sh"
+COMMON="$PACKAGE/Toolbox/scripts/carplay_v6_common.sh"
+CFG_UI="$PACKAGE/Toolbox/scripts/altscreen_cfg_ui.sh"
+RGI_MENU="$PACKAGE/Toolbox/scripts/carplay_rgi_manifest_ui.sh"
+BOOT_UI="$PACKAGE/Toolbox/scripts/carplay_startup_logo_ui.sh"
+
+pass=0
+fail=0
+case_dir=""
+case_name=""
+
+cleanup_case() {
+    if [ -n "$case_dir" ] && [ -s "$case_dir/prefix/tmp/altscreen_stream_supervisor.pid" ]; then
+        test_pid=$(cat "$case_dir/prefix/tmp/altscreen_stream_supervisor.pid" 2>/dev/null || true)
+        case "$test_pid" in
+            ''|*[!0-9]*) ;;
+            *) kill -TERM "$test_pid" 2>/dev/null || true ;;
+        esac
+    fi
+    [ -z "$case_dir" ] || rm -rf "$case_dir"
+    case_dir=""
+}
+trap cleanup_case 0 1 2 15
+
+begin_case() {
+    cleanup_case
+    case_name=$1
+    case_dir=$(mktemp -d "${TMPDIR:-/tmp}/carplay-v65-test.XXXXXX") || exit 2
+    printf '%-58s ' "$case_name"
+}
+
+ok() {
+    pass=$((pass + 1))
+    echo "PASS"
+}
+
+bad() {
+    fail=$((fail + 1))
+    echo "FAIL - $*"
+    if [ "${TEST_VERBOSE:-0}" = 1 ] && [ -n "${output:-}" ] && [ -f "$output" ]; then
+        sed -n '1,140p' "$output"
+        if [ -n "${state:-}" ]; then
+            echo "--- current state"
+            sed -n '1,20p' "$state/screen.conf" "$state/card.conf" "$state/rgi.conf" "$state/siri.conf"
+            echo "--- next state"
+            sed -n '1,20p' "$next/screen.conf" "$next/card.conf" "$next/rgi.conf" "$next/siri.conf"
+        fi
+    fi
+}
+
+assert_contains() {
+    file=$1
+    text=$2
+    grep -F "$text" "$file" >/dev/null 2>&1
+}
+
+assert_not_contains() {
+    file=$1
+    text=$2
+    ! grep -F "$text" "$file" >/dev/null 2>&1
+}
+
+write_states() {
+    target=$1
+    fps=$2
+    resolution=$3
+    physical=$4
+    card_enable=$5
+    card_position=$6
+    rgi_enable=$7
+    rgi_opacity=$8
+    rgi_frame=$9
+    siri=${10}
+    mkdir -p "$target"
+    printf 'module=screen\nversion=1\nsource=test\nfps=%s\nresolution=%s\nphysical_size=%s\nresult=ok\neof=1\n' \
+        "$fps" "$resolution" "$physical" > "$target/screen.conf"
+    printf 'module=card\nversion=1\nsource=test\nenable=%s\nposition=%s\nresult=ok\neof=1\n' \
+        "$card_enable" "$card_position" > "$target/card.conf"
+    printf 'module=rgi\nversion=1\nsource=test\nenable=%s\nopacity=%s\nblack_frame=%s\nresult=ok\neof=1\n' \
+        "$rgi_enable" "$rgi_opacity" "$rgi_frame" > "$target/rgi.conf"
+    printf 'module=siri\nversion=1\nsource=test\nshort_press=%s\nresult=ok\neof=1\n' \
+        "$siri" > "$target/siri.conf"
+}
+
+prepare_apply_case() {
+    sd="$case_dir/sd"
+    prefix="$case_dir/prefix"
+    root="$prefix/mnt/app/root/carplay-altscreen"
+    runtime="$root/bin/mirror"
+    state="$root/state"
+    mode_file="$prefix/mnt/app/root/carplay-mode/selected"
+    tmp="$prefix/tmp"
+    next="$case_dir/next"
+    output="$case_dir/output.txt"
+    mkdir -p "$sd/Toolbox/scripts" "$runtime" "$state" "$(dirname "$mode_file")" "$tmp"
+    cp "$COMMON" "$sd/Toolbox/scripts/carplay_v6_common.sh"
+    printf 'alt\n' > "$mode_file"
+
+    cat > "$runtime/altscreen_config.sh" <<'MOCK'
+#!/bin/sh
+set -eu
+[ "${1:-}" = resolve ] || exit 2
+for name in screen card rgi siri; do
+    if [ "${TEST_SKIP_STATE:-}" = "$name" ]; then
+        rm -f "$TEST_STATE/$name.conf"
+        continue
+    fi
+    cp "$TEST_NEXT_DIR/$name.conf" "$TEST_STATE/$name.conf"
+done
+echo "CONFIG result=ok mock=1"
+MOCK
+
+    cat > "$runtime/stop_vehicle.sh" <<'MOCK'
+#!/bin/sh
+if [ "${TEST_STOP_RC:-0}" != 0 ]; then
+    echo "MOCK_STOP=FAILED rc=$TEST_STOP_RC" >&2
+    exit "$TEST_STOP_RC"
+fi
+printf '' > "$CARPLAY_APPLY_PREFIX/tmp/altscreen_mirror.stop.requested"
+echo "MOCK_STOP=SUCCESS"
+MOCK
+
+    cat > "$runtime/stream_supervisor.sh" <<'MOCK'
+#!/bin/sh
+if [ "${TEST_SUPERVISOR_RC:-0}" != 0 ]; then
+    echo "MOCK_SUPERVISOR=FAILED rc=$TEST_SUPERVISOR_RC" >&2
+    exit "$TEST_SUPERVISOR_RC"
+fi
+mkdir -p "$CARPLAY_APPLY_PREFIX/tmp" 2>/dev/null || true
+printf 'started\n' > "$CARPLAY_APPLY_PREFIX/tmp/supervisor-started.marker"
+printf '%s\n' "$$" > "$CARPLAY_APPLY_PREFIX/tmp/altscreen_stream_supervisor.pid"
+echo "MOCK_SUPERVISOR=STARTED pid=$$"
+[ "${TEST_SUPERVISOR_EXIT_AFTER_PUBLISH:-0}" = 1 ] && exit 0
+trap 'exit 0' 1 2 15
+while :; do sleep 1; done
+MOCK
+
+    skip_state=""
+    write_states "$state" 30 1440x455 200x75 on left off 1.0 1 off
+    write_states "$next" 30 1440x455 200x75 on left off 1.0 1 off
+    [ -f "$state/screen.conf" ] || {
+        echo "TEST SETUP ERROR: missing $state/screen.conf"
+        exit 2
+    }
+}
+
+run_apply_case() {
+    stop_rc=${1:-0}
+    supervisor_rc=${2:-0}
+    exit_after_publish=${3:-0}
+    [ -f "$state/screen.conf" ] || {
+        echo "TEST RUN ERROR: missing $state/screen.conf before apply"
+        exit 2
+    }
+    : > "$output"
+    V6_VOLUME="$sd" \
+    V6_LOG_ROOT="$sd/logs" \
+    CARPLAY_APPLY_PREFIX="$prefix" \
+    CARPLAY_APPLY_WAIT_SECONDS=2 \
+    TEST_STATE="$state" \
+    TEST_NEXT_DIR="$next" \
+    TEST_STOP_RC="$stop_rc" \
+    TEST_SUPERVISOR_RC="$supervisor_rc" \
+    TEST_SUPERVISOR_EXIT_AFTER_PUBLISH="$exit_after_publish" \
+    TEST_SKIP_STATE="${skip_state:-}" \
+        /bin/sh "$APPLY" > "$output" 2>&1
+    apply_rc=$?
+}
+
+begin_case "Syntax: hot-apply and green-menu scripts"
+if sh -n "$APPLY" && sh -n "$CFG_UI" && sh -n "$RGI_MENU" && sh -n "$BOOT_UI"; then
+    ok
+else
+    bad "shell syntax error"
+fi
+
+begin_case "Green Menu exposes only install and uninstall"
+gem_menu="$PACKAGE/Toolbox/GEM/mqb-carplayV6.esd"
+if [ "$(grep -c '^script' "$gem_menu")" = 2 ] &&
+   assert_contains "$gem_menu" "INSTALL / UPDATE" &&
+   assert_contains "$gem_menu" "UNINSTALL / RESTORE FACTORY" &&
+   assert_not_contains "$gem_menu" "CarPlay Settings" &&
+   assert_not_contains "$gem_menu" "TEST PREFLIGHT" &&
+   [ ! -e "$PACKAGE/Toolbox/GEM/mqb-carplaycfg.esd" ] &&
+   [ ! -e "$PACKAGE/Toolbox/GEM/mqb-mmiMirror.esd" ]; then
+    ok
+else
+    bad "green menu is not reduced to two entries"
+fi
+
+begin_case "Toolbox update removes the obsolete config menu"
+if assert_contains "$PACKAGE/Toolbox/scripts/update_toolbox.sh" \
+       "rm -f /eso/hmi/engdefs/mqb-carplaycfg.esd" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/update_toolbox.sh" \
+       "/eso/hmi/engdefs/mqb-mmiMirror.esd"; then
+    ok
+else
+    bad "obsolete Green Menu file is not removed"
+fi
+
+begin_case "MMI Mirror uses maximal aspect-fit geometry and sport-left offset"
+mirror_cfg="$PACKAGE/Toolbox/apps/mmi-mirror/config.local"
+if [ "$(grep -c '^MMI_.*_SCALE=0\.94$' "$mirror_cfg")" = 4 ] &&
+   assert_contains "$mirror_cfg" "MMI_SPORT_SMALL_OFFSET_X=-476" &&
+   assert_contains "$mirror_cfg" "MMI_SPORT_SMALL_OFFSET_Y=0" &&
+   assert_contains "$mirror_cfg" "MMI_CLASSIC_FULL_OFFSET_Y=0"; then
+    ok
+else
+    bad "MMI Mirror max/left geometry defaults are incorrect"
+fi
+
+begin_case "Second-screen startup selector swaps stock/Cupra SQ5/off variants"
+boot_sd="$case_dir/boot-sd"
+boot_root="$case_dir/boot-root"
+boot_cfg="$boot_root/mnt/app/root/carplay-altscreen/config.ini"
+boot_target="$boot_root/mnt/app/root/carplay-altscreen/bin/mirror/carplay-alt111-mirror-display"
+mkdir -p "$boot_sd/Toolbox/carplay_alt_screen/mirror_display/release" \
+    "$boot_sd/Toolbox/carplay_alt_screen/startup_logo" "$(dirname "$boot_cfg")" \
+    "$(dirname "$boot_target")"
+cp "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display" \
+    "$boot_sd/Toolbox/carplay_alt_screen/mirror_display/release/"
+cp "$PACKAGE/Toolbox/carplay_alt_screen/startup_logo/"* \
+    "$boot_sd/Toolbox/carplay_alt_screen/startup_logo/"
+printf '%s\n' '[startup_logo]' 'enabled = true' 'animation = cupra' > "$boot_cfg"
+V6_VOLUME="$boot_sd" CARPLAY_STARTUP_LOGO_PREFIX="$boot_root" \
+    /bin/sh "$BOOT_UI" apply > "$case_dir/logo-cupra.txt" 2>&1
+cupra_rc=$?
+cupra_sum=$(shasum -a 256 "$boot_target" | awk '{print $1}')
+expected_cupra=$(shasum -a 256 \
+    "$boot_sd/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-cupra-sq5" |
+    awk '{print $1}')
+printf '%s\n' '[startup_logo]' 'enabled = false' 'animation = cupra' > "$boot_cfg"
+V6_VOLUME="$boot_sd" CARPLAY_STARTUP_LOGO_PREFIX="$boot_root" \
+    /bin/sh "$BOOT_UI" apply > "$case_dir/logo-off.txt" 2>&1
+off_rc=$?
+off_sum=$(shasum -a 256 "$boot_target" | awk '{print $1}')
+expected_off=$(shasum -a 256 \
+    "$boot_sd/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-no-logo" |
+    awk '{print $1}')
+printf '%s\n' '[startup_logo]' 'enabled = true' 'animation = stock' > "$boot_cfg"
+V6_VOLUME="$boot_sd" CARPLAY_STARTUP_LOGO_PREFIX="$boot_root" \
+    /bin/sh "$BOOT_UI" apply > "$case_dir/logo-stock.txt" 2>&1
+stock_rc=$?
+stock_sum=$(shasum -a 256 "$boot_target" | awk '{print $1}')
+expected_stock=$(shasum -a 256 \
+    "$boot_sd/Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display" |
+    awk '{print $1}')
+if [ "$cupra_rc" -eq 0 ] && [ "$off_rc" -eq 0 ] && [ "$stock_rc" -eq 0 ] &&
+   [ "$cupra_sum" = "$expected_cupra" ] &&
+   [ "$off_sum" = "$expected_off" ] &&
+   [ "$stock_sum" = "$expected_stock" ]; then
+    ok
+else
+    bad "startup-logo selector did not swap the expected binary"
+fi
+
+begin_case "Startup-logo variants preserve all bytes outside .altlogo"
+python3 - "$PACKAGE" <<'PY'
+import struct, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+base = root / "Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display"
+cupra = root / "Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-cupra-sq5"
+off = root / "Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-no-logo"
+stock = base.read_bytes()
+header = struct.unpack_from("<16sHHIIIIIHHHHHH", stock)
+sections = [struct.unpack_from("<IIIIIIIIII", stock, header[6] + i * header[11])
+            for i in range(header[12])]
+strings = sections[header[13]]
+names = stock[strings[4]:strings[4] + strings[5]]
+alt = next(s for s in sections
+           if names[s[0]:names.find(b"\0", s[0])] == b".altlogo")
+start, end = alt[4], alt[4] + alt[5]
+for candidate in (cupra, off):
+    data = candidate.read_bytes()
+    assert len(data) == len(stock)
+    assert data[:start] == stock[:start]
+    assert data[end:] == stock[end:]
+print("OUTSIDE_ALTLOGO_IDENTICAL")
+PY
+if [ "$?" -eq 0 ]; then ok; else bad "startup variant changed code or secure sections"; fi
+
+begin_case "custom_pack=auto selects pack; off falls back to builtin"
+config_runtime="$case_dir/config-runtime"
+mkdir -p "$config_runtime/RGI" "$config_runtime/state" "$case_dir/config-tmp"
+cp -R "$PACKAGE/RGI/glass-motion" "$config_runtime/RGI/"
+printf '%s\n' \
+    '[rgi]' 'custom_pack = auto' 'enable = false' 'black_frame = 1' 'opacity = 1.0' \
+    > "$config_runtime/config.ini"
+ALT111_RUNTIME_DIR="$config_runtime" \
+ALT111_MIRROR_TMP_ROOT="$case_dir/config-tmp" \
+    /bin/sh "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/altscreen_config.sh" resolve \
+    > "$case_dir/rgi-auto.txt" 2>&1
+auto_rc=$?
+printf '%s\n' \
+    '[rgi]' 'custom_pack = off' 'enable = true' 'black_frame = 1' 'opacity = 1.0' \
+    > "$config_runtime/config.ini"
+ALT111_RUNTIME_DIR="$config_runtime" \
+ALT111_MIRROR_TMP_ROOT="$case_dir/config-tmp" \
+    /bin/sh "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/altscreen_config.sh" resolve \
+    > "$case_dir/rgi-off.txt" 2>&1
+off_rc=$?
+if [ "$auto_rc" -eq 0 ] && [ "$off_rc" -eq 0 ] &&
+   assert_contains "$case_dir/rgi-auto.txt" "mode=pack_glass" &&
+   assert_contains "$case_dir/rgi-auto.txt" "custom_pack=1" &&
+   assert_contains "$case_dir/rgi-off.txt" "mode=builtin" &&
+   assert_contains "$case_dir/rgi-off.txt" "custom_pack=0"; then
+    ok
+else
+    bad "custom pack override did not select the expected RGI mode"
+fi
+
+begin_case "Manifest helper edits day/night, layout and link in both copies"
+rgi_sd="$case_dir/rgi-sd"
+rgi_car="$case_dir/rgi-car"
+rgi_tmp="$case_dir/rgi-tmp"
+mkdir -p "$rgi_sd/Toolbox" "$rgi_sd/RGI" "$rgi_car/RGI" "$rgi_tmp"
+cp -R "$PACKAGE/RGI/glass-motion" "$rgi_sd/RGI/"
+cp -R "$PACKAGE/RGI/glass-motion" "$rgi_car/RGI/"
+rgi_run() {
+    V6_VOLUME="$rgi_sd" \
+    CARPLAY_RGI_PREFIX="$rgi_car" \
+    ALT111_MIRROR_TMP_ROOT="$rgi_tmp" \
+        /bin/sh "$RGI_MENU" "$@"
+}
+rgi_run set-alpha day 50 > "$case_dir/rgi-helper.txt" 2>&1
+rgi_run set-alpha night 50 >> "$case_dir/rgi-helper.txt" 2>&1
+rgi_run set-layout classic_big right >> "$case_dir/rgi-helper.txt" 2>&1
+rgi_run set-link on >> "$case_dir/rgi-helper.txt" 2>&1
+rgi_run index > "$case_dir/rgi-index.txt" 2>&1
+if assert_contains "$case_dir/rgi-helper.txt" "transparency=50" &&
+   assert_contains "$case_dir/rgi-index.txt" "day=50" &&
+   assert_contains "$case_dir/rgi-index.txt" "classic_big=3" &&
+   assert_contains "$case_dir/rgi-index.txt" "sport_big=3" &&
+   assert_contains "$case_dir/rgi-index.txt" "link=1" &&
+   grep -F 'classic_big = 1152, 21' "$rgi_car/RGI/glass-motion/manifest.ini" >/dev/null 2>&1 &&
+   grep -F 'classic_big = 1152, 21' "$rgi_sd/RGI/glass-motion/manifest.ini" >/dev/null 2>&1; then
+    ok
+else
+    bad "manifest helper did not update the expected values"
+fi
+
+begin_case "Mirror mode is refused before touching runtime"
+prepare_apply_case
+printf 'mirror\n' > "$mode_file"
+run_apply_case 0 0
+if [ "$apply_rc" -ne 0 ] &&
+   assert_contains "$output" "RESULT: REFUSED" &&
+   assert_not_contains "$output" "MOCK_STOP=SUCCESS" &&
+   [ ! -f "$tmp/supervisor-started.marker" ]; then
+    ok
+else
+    bad "expected REFUSED and no runtime restart"
+fi
+
+begin_case "Stop failure never launches a second runtime"
+prepare_apply_case
+run_apply_case 7 0
+if [ "$apply_rc" -ne 0 ] &&
+   assert_contains "$output" "RESULT: FAILED" &&
+   assert_contains "$output" "Could not stop" &&
+   [ ! -f "$tmp/supervisor-started.marker" ]; then
+    ok
+else
+    bad "expected stop failure with no supervisor launch"
+fi
+
+begin_case "Supervisor failure reports FAILED and reboot guidance"
+prepare_apply_case
+run_apply_case 0 9
+if [ "$apply_rc" -ne 0 ] &&
+   assert_contains "$output" "MOCK_SUPERVISOR=FAILED" &&
+   assert_contains "$output" "RESULT: FAILED" &&
+   assert_contains "$output" "reboot_required=YES"; then
+    ok
+else
+    bad "expected supervisor failure result"
+fi
+
+begin_case "Short-lived supervisor after publishing PID is rejected"
+prepare_apply_case
+run_apply_case 0 0 1
+if [ "$apply_rc" -ne 0 ] &&
+   assert_contains "$output" "RESULT: FAILED" &&
+   assert_contains "$output" "reboot_required=YES"; then
+    ok
+else
+    bad "expected short-lived supervisor rejection"
+fi
+
+begin_case "Incomplete resolved state fails before stopping display"
+prepare_apply_case
+skip_state="siri"
+run_apply_case 0 0 0
+if [ "$apply_rc" -ne 0 ] &&
+   assert_contains "$output" "did not produce a complete runtime state" &&
+   assert_contains "$output" "reboot_required=NO" &&
+   assert_not_contains "$output" "MOCK_STOP=SUCCESS" &&
+   [ ! -f "$tmp/supervisor-started.marker" ]; then
+    ok
+else
+    bad "expected state completeness refusal before stop"
+fi
+
+begin_case "FPS-only change applies live without reconnect/restart"
+prepare_apply_case
+write_states "$next" 60 1440x455 200x75 on left off 1.0 1 off
+run_apply_case 0 0
+if [ "$apply_rc" -eq 0 ] &&
+   assert_contains "$output" "FPS/display state : APPLIED" &&
+   assert_contains "$output" "RGI state         : UNCHANGED" &&
+   assert_contains "$output" "carplay_reconnect_required=NO" &&
+   assert_contains "$output" "hmi_restart_required=NO" &&
+   assert_contains "$output" "RESULT: SUCCESS"; then
+    ok
+else
+    bad "expected FPS live apply only"
+fi
+
+begin_case "RGI-only change applies live without reconnect/restart"
+prepare_apply_case
+write_states "$next" 30 1440x455 200x75 on left on 0.6 0 off
+run_apply_case 0 0
+if [ "$apply_rc" -eq 0 ] &&
+   assert_contains "$output" "FPS/display state : UNCHANGED" &&
+   assert_contains "$output" "RGI state         : APPLIED" &&
+   assert_contains "$output" "carplay_reconnect_required=NO" &&
+   assert_contains "$output" "hmi_restart_required=NO"; then
+    ok
+else
+    bad "expected RGI live apply only"
+fi
+
+begin_case "Card-position change requires CarPlay reconnect only"
+prepare_apply_case
+write_states "$next" 30 1440x455 200x75 on right off 1.0 1 off
+run_apply_case 0 0
+if [ "$apply_rc" -eq 0 ] &&
+   assert_contains "$output" "reconnect CarPlay once" &&
+   assert_contains "$output" "carplay_reconnect_required=YES" &&
+   assert_contains "$output" "hmi_restart_required=NO"; then
+    ok
+else
+    bad "expected reconnect without HMI restart"
+fi
+
+begin_case "Resolution and physical-size changes require reconnect"
+prepare_apply_case
+write_states "$next" 30 1920x607 292x110 on left off 1.0 1 off
+run_apply_case 0 0
+if [ "$apply_rc" -eq 0 ] &&
+   assert_contains "$output" "carplay_reconnect_required=YES" &&
+   assert_contains "$output" "hmi_restart_required=NO"; then
+    ok
+else
+    bad "expected resolution/size reconnect"
+fi
+
+begin_case "Siri change is isolated to HMI restart"
+prepare_apply_case
+write_states "$next" 30 1440x455 200x75 on left off 1.0 1 on
+run_apply_case 0 0
+if [ "$apply_rc" -eq 0 ] &&
+   assert_contains "$output" "Siri change: still requires an HMI restart" &&
+   assert_contains "$output" "carplay_reconnect_required=NO" &&
+   assert_contains "$output" "hmi_restart_required=YES"; then
+    ok
+else
+    bad "expected Siri-only HMI restart"
+fi
+
+begin_case "Built HMI JAR contains apply, RGI and startup-logo controls"
+hmi_jar="$PACKAGE/Toolbox/carplay_alt_screen/hmi/carplay_hook-basevideo3.jar"
+javap -classpath "$hmi_jar" -c -p \
+    com.luka.carplay.connectivity.CarPlayConfigUi > "$case_dir/hmi-javap.txt" 2>&1
+if assert_contains "$case_dir/hmi-javap.txt" "/carplay_apply_runtime.sh" &&
+   assert_contains "$case_dir/hmi-javap.txt" "/carplay_rgi_manifest_ui.sh" &&
+   assert_contains "$case_dir/hmi-javap.txt" "/carplay_startup_logo_ui.sh" &&
+   assert_contains "$case_dir/hmi-javap.txt" "自定义 RGI 包" &&
+   assert_contains "$case_dir/hmi-javap.txt" "第二屏开机动画"; then
+    ok
+else
+    bad "built HMI class is missing auto-apply, RGI or startup-logo controls"
+fi
+
+begin_case "Uninstall needs two presses before restoring factory"
+uninstall_sd="$case_dir/uninstall-sd"
+uninstall_scripts="$uninstall_sd/Toolbox/scripts"
+uninstall_restore="$uninstall_scripts/carplay_v6_restore_engine.sh"
+uninstall_armed="$case_dir/uninstall.armed"
+uninstall_marker="$case_dir/restore.started"
+mkdir -p "$uninstall_scripts"
+for name in \
+    carplay_v6_common.sh carplay_mode.sh uninstall_mmi_mirror.sh \
+    uninstall_carplay_rgi.sh autostart_mmi_mirror_off.sh \
+    stop_mmi_cockpit_carplay_test.sh; do
+    printf '%s\n' '#!/bin/sh' 'exit 0' > "$uninstall_scripts/$name"
+done
+printf '%s\n' '#!/bin/sh' \
+    'printf "restore-started\n" > "$TEST_RESTORE_MARKER"' \
+    'exit 0' > "$uninstall_restore"
+V6_UNINSTALL_VOLUME="$uninstall_sd" \
+V6_UNINSTALL_ARMED="$uninstall_armed" \
+TEST_RESTORE_MARKER="$uninstall_marker" \
+    /bin/sh "$PACKAGE/Toolbox/scripts/carplay_v6_uninstall.sh" \
+    > "$case_dir/uninstall-first.txt" 2>&1
+first_rc=$?
+if [ "$first_rc" -eq 0 ] &&
+   [ -f "$uninstall_armed" ] &&
+   [ ! -f "$uninstall_marker" ] &&
+   assert_contains "$case_dir/uninstall-first.txt" "NOTHING CHANGED YET"; then
+    V6_UNINSTALL_VOLUME="$uninstall_sd" \
+    V6_UNINSTALL_ARMED="$uninstall_armed" \
+    TEST_RESTORE_MARKER="$uninstall_marker" \
+        /bin/sh "$PACKAGE/Toolbox/scripts/carplay_v6_uninstall.sh" \
+        > "$case_dir/uninstall-second.txt" 2>&1
+    second_rc=$?
+    if [ "$second_rc" -eq 0 ] &&
+       [ -f "$uninstall_marker" ] &&
+       [ ! -f "$uninstall_armed" ]; then
+        ok
+    else
+        bad "second uninstall press did not start restore"
+    fi
+else
+    bad "first uninstall press changed state"
+fi
+
+begin_case "Native-menu helper hints match V6.5 auto-apply"
+ui_car="$case_dir/car"
+ui_sd="$case_dir/ui-sd"
+mkdir -p "$ui_car" "$case_dir/ui-tmp" "$ui_sd"
+printf '%s\n' '[screen]' 'fps = 30' '' '[siri]' 'short_press = true' \
+    > "$ui_car/config.ini"
+cp "$ui_car/config.ini" "$ui_sd/config.ini"
+ALT111_SD_ROOTS="$ui_sd" \
+ALT111_COCKPIT_DIR="$ui_car" \
+ALT111_MIRROR_TMP_ROOT="$case_dir/ui-tmp" \
+    /bin/sh "$CFG_UI" show > "$case_dir/ui-show.txt" 2>&1
+ALT111_SD_ROOTS="$ui_sd" \
+ALT111_COCKPIT_DIR="$ui_car" \
+ALT111_MIRROR_TMP_ROOT="$case_dir/ui-tmp" \
+    /bin/sh "$CFG_UI" cycle screen fps 30 60 > "$case_dir/ui-fps.txt" 2>&1
+ALT111_SD_ROOTS="$ui_sd" \
+ALT111_COCKPIT_DIR="$ui_car" \
+ALT111_MIRROR_TMP_ROOT="$case_dir/ui-tmp" \
+    /bin/sh "$CFG_UI" toggle siri short_press > "$case_dir/ui-siri.txt" 2>&1
+if assert_contains "$case_dir/ui-show.txt" "native MMI page applies automatically" &&
+   assert_contains "$case_dir/ui-show.txt" "reconnect CarPlay" &&
+   assert_contains "$case_dir/ui-show.txt" "HMI restart still required" &&
+   assert_not_contains "$case_dir/ui-show.txt" "Reboot the head unit to apply." &&
+   assert_contains "$case_dir/ui-fps.txt" "native MMI page applies this change automatically" &&
+   assert_contains "$case_dir/ui-siri.txt" "Siri still requires an HMI restart" &&
+   grep -F 'fps = 60' "$ui_sd/config.ini" >/dev/null 2>&1 &&
+   grep -F 'fps = 60' "$ui_car/config.ini" >/dev/null 2>&1; then
+    ok
+else
+    bad "native-menu helper hint mismatch"
+fi
+
+cleanup_case
+printf '\nV6.5 offline tests: %s passed, %s failed\n' "$pass" "$fail"
+[ "$fail" -eq 0 ]
