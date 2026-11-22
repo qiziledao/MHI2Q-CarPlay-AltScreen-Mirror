@@ -197,6 +197,19 @@ else
     bad "green menu is not reduced to two entries"
 fi
 
+begin_case "Software-update metainfo preserves the vehicle-tested layout"
+update_meta="$PACKAGE/metainfo2.txt"
+if grep -q '^release = "MQB Coding Toolbox V6\.5\.3 SecondScreenLogo"' "$update_meta" &&
+   grep -q '^skipSaveTrainName = "true"' "$update_meta" &&
+   grep -q '^FinalScript = "./Toolbox/final/finalScript.sh"' "$update_meta" &&
+   grep -q '^\[Toolbox\\final\\Dir\]' "$update_meta" &&
+   grep -q '^CheckSumSize = "524288"' "$update_meta" &&
+   grep -q 'Version = "6503"' "$update_meta"; then
+    ok
+else
+    bad "metainfo descriptor layout or version is invalid"
+fi
+
 begin_case "Toolbox update removes the obsolete config menu"
 if assert_contains "$PACKAGE/Toolbox/scripts/update_toolbox.sh" \
        "rm -f /eso/hmi/engdefs/mqb-carplaycfg.esd" &&
