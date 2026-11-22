@@ -256,7 +256,9 @@ expected_stock=$(shasum -a 256 \
 if [ "$cupra_rc" -eq 0 ] && [ "$off_rc" -eq 0 ] && [ "$stock_rc" -eq 0 ] &&
    [ "$cupra_sum" = "$expected_cupra" ] &&
    [ "$off_sum" = "$expected_off" ] &&
-   [ "$stock_sum" = "$expected_stock" ]; then
+   [ "$stock_sum" = "$expected_stock" ] &&
+   assert_contains "$BOOT_UI" "mount -uw /mnt/app" &&
+   assert_contains "$BOOT_UI" "mount -ur /mnt/app"; then
     ok
 else
     bad "startup-logo selector did not swap the expected binary"

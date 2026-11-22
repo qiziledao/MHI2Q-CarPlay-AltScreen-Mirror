@@ -180,7 +180,7 @@ cpv6_mark() {
     v6_summary phase "$V6_STEP"
     mkdir -p "$CPV6_SD" || return 1
     {
-        echo "version=6.5"
+        echo "version=6.5.1"
         echo "step=$1"
         echo "default_mode=$CPV6_DEFAULT_MODE"
         date

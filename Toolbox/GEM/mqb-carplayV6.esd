@@ -10,7 +10,7 @@ screen "CarPlay V6" Customization
 
 keyValue
     value    String sys 0x00000000 0
-    label    "V6.5 SecondScreenLogo - install, uninstall and restore only"
+    label    "V6.5.1 SecondScreenLogo - install, uninstall and restore only"
     poll     0
 
 keyValue

@@ -21,6 +21,16 @@ VARIANTS=$V6_VOLUME/Toolbox/carplay_alt_screen/startup_logo
 STOCK=$V6_VOLUME/Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display
 STATE=$ROOT/mnt/app/root/carplay-altscreen/state/startup-logo.conf
 
+logo_on_device() { [ -z "$ROOT" ] && [ -d /proc/boot ] && [ -d /mnt/app ]; }
+logo_mount_rw() {
+    if logo_on_device; then mount -uw /mnt/app >/dev/null 2>&1 || return 1; fi
+    return 0
+}
+logo_mount_ro() {
+    if logo_on_device; then mount -ur /mnt/app >/dev/null 2>&1 || true; fi
+}
+trap logo_mount_ro 0 1 2 15
+
 logo_get() {
     awk -v sec="$(printf '%s' "$1" | awk '{print tolower($0)}')" \
         -v key="$(printf '%s' "$2" | awk '{print tolower($0)}')" '
@@ -36,6 +46,7 @@ logo_get() {
 logo_copy() {
     src=$1
     [ -s "$src" ] || { echo "STARTUP_LOGO=FAIL reason=variant_missing path=$src"; return 1; }
+    logo_mount_rw || { echo "STARTUP_LOGO=FAIL reason=mount_app_rw"; return 1; }
     mkdir -p "$(dirname "$TARGET")" "$(dirname "$STATE")" || return 1
     tmp=$TARGET.v65.$$
     rm -f "$tmp" 2>/dev/null || true
@@ -45,6 +56,7 @@ logo_copy() {
     mv "$tmp" "$TARGET" || { rm -f "$tmp"; return 1; }
     printf 'enabled=%s\nanimation=%s\nsource=%s\n' "$enabled" "$animation" "$src" > "$STATE" || return 1
     sync >/dev/null 2>&1 || true
+    logo_mount_ro
 }
 
 enabled=$(logo_get startup_logo enabled)
