@@ -126,6 +126,11 @@ v6_result() {
     if [ -n "${V6_REBOOT_OVERRIDE:-}" ]; then
         v6_reboot_required=$V6_REBOOT_OVERRIDE
     fi
+    if [ "$v6_reboot_required" = YES ] &&
+       [ "${V6_ACTION:-}" != install ] &&
+       [ -d /proc/boot ]; then
+        : > /tmp/.carplay_v6_restore_pending_boot 2>/dev/null || true
+    fi
     {
         echo "result=$v6_result_status"
         echo "action=$V6_ACTION"

@@ -180,7 +180,7 @@ cpv6_mark() {
     v6_summary phase "$V6_STEP"
     mkdir -p "$CPV6_SD" || return 1
     {
-        echo "version=6.5.3"
+        echo "version=6.5.4"
         echo "step=$1"
         echo "default_mode=$CPV6_DEFAULT_MODE"
         date
@@ -250,6 +250,19 @@ trap 'cpv6_fail "installation interrupted by a signal"' 1 2 15
 
 cpv6_mark preflight
 
+# A successful factory restore leaves RESTORE_PENDING_REBOOT on the SD card.
+# A volatile marker identifies the boot in which that restore happened. After
+# the required reboot the volatile marker is gone, so the persistent marker can
+# be cleared safely on the next install attempt.
+if [ -f "$CPV6_STATE/RESTORE_PENDING_REBOOT" ]; then
+    if [ -f /tmp/.carplay_v6_restore_pending_boot ]; then
+        cpv6_fail "the previous restore still requires a full head-unit reboot"
+    fi
+    rm -f "$CPV6_STATE/RESTORE_PENDING_REBOOT" ||
+        cpv6_fail "could not clear the completed restore marker"
+    v6_say "RESTORE_PENDING_REBOOT=CLEARED reboot_seen=YES"
+fi
+
 cpv6_step "1/9 Stop current display runtimes"
 if ! v6_run stop_runtimes /bin/sh "$CPV6_SCRIPTS/carplay_mode.sh" stop-all; then
     cpv6_fail "could not stop the current display runtimes"
@@ -258,7 +271,15 @@ fi
 if [ -f "$CPV6_STATE/V6-INTEGRATED.INSTALLED" ]; then
     cpv6_step "Recovering the direct-display files before an update"
     if ! v6_run recover_alt_mode /bin/sh "$CPV6_SCRIPTS/carplay_mode.sh" apply alt; then
-        cpv6_fail "could not restore the existing direct-display mode before update"
+        if grep -q 'mode snapshot is missing or damaged' "$V6_LAST_STEP_LOG" 2>/dev/null; then
+            v6_summary existing_mode_recovery SKIP
+            v6_summary existing_mode_reason SNAPSHOT_UNAVAILABLE
+            v6_say "EXISTING_MODE_SNAPSHOT=UNUSABLE action=FULL_REINSTALL"
+            rm -f "$CPV6_STATE/V6-INTEGRATED.INSTALLED" ||
+                cpv6_fail "could not clear the stale integrated-install marker"
+        else
+            cpv6_fail "could not restore the existing direct-display mode before update"
+        fi
     fi
 fi
 
@@ -323,7 +344,7 @@ fi
 
 cpv6_mark complete
 {
-    echo "version=6.5.3"
+    echo "version=6.5.4"
     echo "installed=$(date 2>/dev/null || echo unknown)"
     echo "default_mode=$CPV6_DEFAULT_MODE"
     echo "firmware=${VERSION:-unknown}"

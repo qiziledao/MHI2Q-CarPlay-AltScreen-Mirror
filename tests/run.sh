@@ -199,15 +199,27 @@ fi
 
 begin_case "Software-update metainfo preserves the vehicle-tested layout"
 update_meta="$PACKAGE/metainfo2.txt"
-if grep -q '^release = "MQB Coding Toolbox V6\.5\.3 SecondScreenLogo"' "$update_meta" &&
+if grep -q '^release = "MQB Coding Toolbox V6\.5\.4 SecondScreenLogo"' "$update_meta" &&
    grep -q '^skipSaveTrainName = "true"' "$update_meta" &&
    grep -q '^FinalScript = "./Toolbox/final/finalScript.sh"' "$update_meta" &&
    grep -q '^\[Toolbox\\final\\Dir\]' "$update_meta" &&
    grep -q '^CheckSumSize = "524288"' "$update_meta" &&
-   grep -q 'Version = "6503"' "$update_meta"; then
+   grep -q 'Version = "6504"' "$update_meta"; then
     ok
 else
     bad "metainfo descriptor layout or version is invalid"
+fi
+
+begin_case "Stale restore and mode markers recover after a real reboot"
+installer="$PACKAGE/Toolbox/scripts/carplay_v6_install.sh"
+if assert_contains "$installer" "RESTORE_PENDING_REBOOT=CLEARED reboot_seen=YES" &&
+   assert_contains "$installer" ".carplay_v6_restore_pending_boot" &&
+   assert_contains "$installer" "EXISTING_MODE_SNAPSHOT=UNUSABLE action=FULL_REINSTALL" &&
+   assert_contains "$installer" "mode snapshot is missing or damaged" &&
+   assert_contains "$COMMON" ".carplay_v6_restore_pending_boot"; then
+    ok
+else
+    bad "stale restore/mode marker recovery is incomplete"
 fi
 
 begin_case "Toolbox update removes the obsolete config menu"
