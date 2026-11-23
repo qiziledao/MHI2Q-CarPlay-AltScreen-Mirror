@@ -70,8 +70,12 @@ cpv6_check_package() {
     cpv6_require "$CPV6_SCRIPTS/carplay_apply_runtime.sh" || CPV6_OK=1
     cpv6_require "$CPV6_SCRIPTS/carplay_rgi_manifest_ui.sh" || CPV6_OK=1
     cpv6_require "$CPV6_SCRIPTS/carplay_startup_logo_ui.sh" || CPV6_OK=1
+    cpv6_require "$CPV6_SCRIPTS/carplay_startup_voice_ui.sh" || CPV6_OK=1
     cpv6_require "$CPV6_VOLUME/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-cupra-sq5" || CPV6_OK=1
     cpv6_require "$CPV6_VOLUME/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-no-logo" || CPV6_OK=1
+    for CPV6_VOICE in off sq5 custom; do
+        cpv6_require "$CPV6_VOLUME/Toolbox/carplay_alt_screen/startup_voice/$CPV6_VOICE.audio" || CPV6_OK=1
+    done
     cpv6_require "$CPV6_SCRIPTS/carplay_v6_common.sh" || CPV6_OK=1
     cpv6_require "$CPV6_SCRIPTS/carplay_v6_restore_engine.sh" || CPV6_OK=1
     cpv6_require "$CPV6_SCRIPTS/carplay_v6_rescue.sh" || CPV6_OK=1
@@ -99,6 +103,7 @@ cpv6_check_package() {
         "$CPV6_SCRIPTS/carplay_apply_runtime.sh" \
         "$CPV6_SCRIPTS/carplay_rgi_manifest_ui.sh" \
         "$CPV6_SCRIPTS/carplay_startup_logo_ui.sh" \
+        "$CPV6_SCRIPTS/carplay_startup_voice_ui.sh" \
         "$CPV6_SCRIPTS/carplay_v6_common.sh" \
         "$CPV6_SCRIPTS/carplay_v6_restore_engine.sh" \
         "$CPV6_SCRIPTS/carplay_v6_rescue.sh" \
@@ -180,7 +185,7 @@ cpv6_mark() {
     v6_summary phase "$V6_STEP"
     mkdir -p "$CPV6_SD" || return 1
     {
-        echo "version=6.5.6"
+        echo "version=6.5.7"
         echo "step=$1"
         echo "default_mode=$CPV6_DEFAULT_MODE"
         date
@@ -293,7 +298,7 @@ cpv6_verify_recovery_ready ||
     cpv6_fail "trusted factory recovery backup is incomplete; refusing to continue with RGI/MMI Mirror installation"
 
 cpv6_mark startup_logo
-cpv6_step "3/9 Select second-screen startup animation"
+cpv6_step "3/9 Select second-screen startup animation and voice"
 if ! v6_run startup_logo /bin/sh "$CPV6_SCRIPTS/carplay_startup_logo_ui.sh" apply; then
     cpv6_fail "could not apply the configured second-screen startup animation"
 fi
@@ -346,7 +351,7 @@ cpv6_mark complete
 : > "$CPV6_STORE/HOT_MODE_ENABLED" ||
     cpv6_fail "could not enable seamless mode switching"
 {
-    echo "version=6.5.6"
+    echo "version=6.5.7"
     echo "installed=$(date 2>/dev/null || echo unknown)"
     echo "default_mode=$CPV6_DEFAULT_MODE"
     echo "firmware=${VERSION:-unknown}"

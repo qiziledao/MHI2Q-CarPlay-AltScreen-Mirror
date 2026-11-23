@@ -20,6 +20,7 @@ TARGET=$ROOT/mnt/app/root/carplay-altscreen/bin/mirror/carplay-alt111-mirror-dis
 VARIANTS=$V6_VOLUME/Toolbox/carplay_alt_screen/startup_logo
 STOCK=$V6_VOLUME/Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display
 STATE=$ROOT/mnt/app/root/carplay-altscreen/state/startup-logo.conf
+VOICE_UI=$V6_VOLUME/Toolbox/scripts/carplay_startup_voice_ui.sh
 
 logo_on_device() { [ -z "$ROOT" ] && [ -d /proc/boot ] && [ -d /mnt/app ]; }
 logo_mount_rw() {
@@ -57,6 +58,12 @@ logo_copy() {
     printf 'enabled=%s\nanimation=%s\nsource=%s\n' "$enabled" "$animation" "$src" > "$STATE" || return 1
     sync >/dev/null 2>&1 || true
     logo_mount_ro
+    if [ -s "$VOICE_UI" ]; then
+        V6_VOLUME="$V6_VOLUME" \
+        CARPLAY_STARTUP_VOICE_PREFIX="$ROOT" \
+        CARPLAY_STARTUP_VOICE_CONFIG="$CFG" \
+            /bin/sh "$VOICE_UI" || return 1
+    fi
 }
 
 enabled=$(logo_get startup_logo enabled)

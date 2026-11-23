@@ -181,6 +181,7 @@ begin_case "Syntax: hot-apply and green-menu scripts"
 if sh -n "$APPLY" && sh -n "$CFG_UI" && sh -n "$RGI_MENU" && sh -n "$BOOT_UI" &&
    sh -n "$PACKAGE/Toolbox/scripts/carplay_mode.sh" &&
    sh -n "$PACKAGE/Toolbox/scripts/carplay_hot_mode.sh" &&
+   sh -n "$PACKAGE/Toolbox/scripts/carplay_startup_voice_ui.sh" &&
    sh -n "$PACKAGE/Toolbox/carplay_alt_screen/hmi/wheel-zoom/build_mirror_wheel_zoom.sh"; then
     ok
 else
@@ -203,12 +204,12 @@ fi
 
 begin_case "Software-update metainfo preserves the vehicle-tested layout"
 update_meta="$PACKAGE/metainfo2.txt"
-if grep -q '^release = "MQB Coding Toolbox V6\.5\.6 HotSwitch WheelZoom"' "$update_meta" &&
+if grep -q '^release = "MQB Coding Toolbox V6\.5\.7 StartupVoice"' "$update_meta" &&
    grep -q '^skipSaveTrainName = "true"' "$update_meta" &&
    grep -q '^FinalScript = "./Toolbox/final/finalScript.sh"' "$update_meta" &&
    grep -q '^\[Toolbox\\final\\Dir\]' "$update_meta" &&
    grep -q '^CheckSumSize = "524288"' "$update_meta" &&
-   grep -q 'Version = "6506"' "$update_meta"; then
+   grep -q 'Version = "6507"' "$update_meta"; then
     ok
 else
     bad "metainfo descriptor layout or version is invalid"
@@ -309,6 +310,104 @@ if [ "$cupra_rc" -eq 0 ] && [ "$off_rc" -eq 0 ] && [ "$stock_rc" -eq 0 ] &&
     ok
 else
     bad "startup-logo selector did not swap the expected binary"
+fi
+
+begin_case "Startup voice defaults off and old embedded WAV is removed"
+voice_dir="$PACKAGE/Toolbox/carplay_alt_screen/startup_voice"
+voice_ok=1
+for voice in off sq5 custom; do
+    [ "$(wc -c < "$voice_dir/$voice.audio" | awk '{print $1+0}')" = 220726 ] ||
+        voice_ok=0
+done
+python3 - "$PACKAGE" <<'PY' || voice_ok=0
+import struct, sys
+from pathlib import Path
+root=Path(sys.argv[1])
+for rel in [
+ 'Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display',
+ 'Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-cupra-sq5',
+ 'Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-no-logo',
+]:
+ b=(root/rel).read_bytes(); h=struct.unpack_from('<16sHHIIIIIHHHHHH',b)
+ secs=[struct.unpack_from('<IIIIIIIIII',b,h[6]+i*h[11]) for i in range(h[12])]
+ st=secs[h[13]]; names=b[st[4]:st[4]+st[5]]; audio=None
+ for s in secs:
+  end=names.find(b'\0',s[0]); name=names[s[0]:end].decode('latin1')
+  if name=='.altaudio': audio=b[s[4]:s[4]+s[5]]
+ assert audio and audio[:4]==b'RIFF' and struct.unpack_from('<I',audio,40)[0]==0
+PY
+if [ "$voice_ok" = 1 ] &&
+   grep -Eq '^[[:space:]]*mode[[:space:]]*=[[:space:]]*off' "$PACKAGE/config.ini" &&
+   assert_contains "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/start_vehicle.sh" \
+       "ALT111_DISCLAIMER_MARK_PATH"; then
+    ok
+else
+    bad "startup voice default or embedded WAV removal is invalid"
+fi
+
+begin_case "Startup voice trigger ignores legacy config hash branches"
+voice_trigger_ok=1
+for binary in \
+    "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display" \
+    "$PACKAGE/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-cupra-sq5" \
+    "$PACKAGE/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-no-logo"; do
+    [ "$(xxd -p -s 0xcec0 -l 4 "$binary")" = "0000a0e1" ] || voice_trigger_ok=0
+    [ "$(xxd -p -s 0xced4 -l 4 "$binary")" = "0000a0e1" ] || voice_trigger_ok=0
+done
+if [ "$voice_trigger_ok" = 1 ] &&
+   assert_contains "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/start_vehicle.sh" \
+       'if [ "$RESTART_REASON" != "sidecar_abnormal" ]' &&
+   assert_contains "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/start_vehicle.sh" \
+       ': > "$STARTUP_VOICE_MARK"'; then
+    ok
+else
+    bad "startup voice hash gate is still active or mark trigger is missing"
+fi
+
+begin_case "Startup voice menu applies custom and off audio payloads"
+voice_root="$case_dir/voice-root"
+voice_target="$voice_root/mnt/app/root/carplay-altscreen/bin/mirror/carplay-alt111-mirror-display"
+voice_cfg="$voice_root/mnt/app/root/carplay-altscreen/config.ini"
+mkdir -p "$(dirname "$voice_target")" "$(dirname "$voice_cfg")"
+cp "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display" \
+    "$voice_target"
+printf '[startup_voice]\nmode = custom\n' > "$voice_cfg"
+V6_VOLUME="$PACKAGE" CARPLAY_STARTUP_VOICE_PREFIX="$voice_root" \
+    /bin/sh "$PACKAGE/Toolbox/scripts/carplay_startup_voice_ui.sh" \
+    > "$case_dir/voice-custom.txt" 2>&1
+voice_custom_rc=$?
+python3 - "$voice_target" "$voice_dir/custom.audio" <<'PY'
+import struct,sys
+def sec(b):
+ h=struct.unpack_from('<16sHHIIIIIHHHHHH',b); ss=[struct.unpack_from('<IIIIIIIIII',b,h[6]+i*h[11]) for i in range(h[12])]; st=ss[h[13]]; names=b[st[4]:st[4]+st[5]]
+ for s in ss:
+  e=names.find(b'\0',s[0]);
+  if names[s[0]:e]==b'.altaudio': return s
+b=open(sys.argv[1],'rb').read(); s=sec(b); expected=open(sys.argv[2],'rb').read(); assert b[s[4]:s[4]+s[5]]==expected
+PY
+voice_patch_custom=$?
+printf '[startup_voice]\nmode = off\n' > "$voice_cfg"
+V6_VOLUME="$PACKAGE" CARPLAY_STARTUP_VOICE_PREFIX="$voice_root" \
+    /bin/sh "$PACKAGE/Toolbox/scripts/carplay_startup_voice_ui.sh" \
+    > "$case_dir/voice-off.txt" 2>&1
+voice_off_rc=$?
+python3 - "$voice_target" "$voice_dir/off.audio" <<'PY'
+import struct,sys
+def sec(b):
+ h=struct.unpack_from('<16sHHIIIIIHHHHHH',b); ss=[struct.unpack_from('<IIIIIIIIII',b,h[6]+i*h[11]) for i in range(h[12])]; st=ss[h[13]]; names=b[st[4]:st[4]+st[5]]
+ for s in ss:
+  e=names.find(b'\0',s[0]);
+  if names[s[0]:e]==b'.altaudio': return s
+b=open(sys.argv[1],'rb').read(); s=sec(b); expected=open(sys.argv[2],'rb').read(); assert b[s[4]:s[4]+s[5]]==expected
+PY
+voice_patch_off=$?
+if [ "$voice_custom_rc" -eq 0 ] && [ "$voice_patch_custom" -eq 0 ] &&
+   [ "$voice_off_rc" -eq 0 ] && [ "$voice_patch_off" -eq 0 ] &&
+   assert_contains "$case_dir/voice-custom.txt" "STARTUP_VOICE=APPLIED mode=custom" &&
+   assert_contains "$case_dir/voice-off.txt" "STARTUP_VOICE=APPLIED mode=off"; then
+    ok
+else
+    bad "startup voice payload was not patched correctly"
 fi
 
 begin_case "Mode snapshots verify persistent mounts before writing"
@@ -699,8 +798,10 @@ javap -classpath "$hmi_jar" -c -p \
 if assert_contains "$case_dir/hmi-javap.txt" "/carplay_apply_runtime.sh" &&
    assert_contains "$case_dir/hmi-javap.txt" "/carplay_rgi_manifest_ui.sh" &&
    assert_contains "$case_dir/hmi-javap.txt" "/carplay_startup_logo_ui.sh" &&
+   assert_contains "$case_dir/hmi-javap.txt" "/carplay_startup_voice_ui.sh" &&
    assert_contains "$case_dir/hmi-javap.txt" "自定义 RGI 包" &&
-   assert_contains "$case_dir/hmi-javap.txt" "第二屏开机动画"; then
+   assert_contains "$case_dir/hmi-javap.txt" "第二屏开机动画" &&
+   assert_contains "$case_dir/hmi-javap.txt" "第二屏开机语音"; then
     ok
 else
     bad "built HMI class is missing auto-apply, RGI or startup-logo controls"

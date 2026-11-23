@@ -58,6 +58,8 @@ public final class CarPlayConfigUi {
         "/eso/hmi/engdefs/scripts/mqb/carplay_rgi_manifest_ui.sh";
     private static final String BOOT_HELPER =
         "/eso/hmi/engdefs/scripts/mqb/carplay_startup_logo_ui.sh";
+    private static final String STARTUP_VOICE_HELPER =
+        "/eso/hmi/engdefs/scripts/mqb/carplay_startup_voice_ui.sh";
     private static final String MODE_HELPER =
         "/eso/hmi/engdefs/scripts/mqb/carplay_mode.sh";
 
@@ -69,12 +71,13 @@ public final class CarPlayConfigUi {
 
     // Model IDs in the Connectivity module. These IDs are not used by V4/V6.
     private static final int MODEL_BASE = 2500900;
-    private static final int MODEL_COUNT = 20;
+    private static final int MODEL_COUNT = 21;
     private static final int[] MODELS = new int[]{
         2500900, 2500901, 2500902, 2500903, 2500904,
         2500905, 2500906, 2500907, 2500908, 2500909,
         2500910, 2500911, 2500912, 2500913, 2500914,
-        2500915, 2500916, 2500917, 2500918, 2500919
+        2500915, 2500916, 2500917, 2500918, 2500919,
+        2500920
     };
 
     private static final int TEXT_BASE = 2501600;
@@ -184,7 +187,12 @@ public final class CarPlayConfigUi {
         "第二屏动画选择",
         "Cupra SQ5",
         "原厂",
-        "选择第二屏启动时播放的动画资源。"
+        "选择第二屏启动时播放的动画资源。",
+        "第二屏开机语音",
+        "关闭",
+        "SQ5 原声",
+        "自定义语音",
+        "自定义语音为 Tingting 女声：欢迎使用 CarPlay，祝您一路平安。"
     };
 
     private static final int IDX_MODE = 0;
@@ -207,6 +215,7 @@ public final class CarPlayConfigUi {
     private static final int IDX_CUSTOM_LINK_BIG = 17;
     private static final int IDX_BOOT_SCREEN = 18;
     private static final int IDX_BOOT_ANIMATION = 19;
+    private static final int IDX_BOOT_VOICE = 20;
 
     private static final String[] RESOLUTIONS = new String[]{
         "1440x455", "1920x607", "1280x404", "1152x364", "720x228"
@@ -228,6 +237,9 @@ public final class CarPlayConfigUi {
     };
     private static final String[] ALPHA_VALUES = new String[]{
         "0", "20", "40", "50", "60", "80", "100"
+    };
+    private static final String[] STARTUP_VOICE_VALUES = new String[]{
+        "off", "sq5", "custom"
     };
     private static final String[] PLACE_VALUES = new String[]{
         "default", "left", "center", "right", "hidden"
@@ -455,6 +467,8 @@ public final class CarPlayConfigUi {
             VALUES[IDX_BOOT_SCREEN] = bool(value) ? 1 : 0;
         } else if ("startup_logo".equals(section) && "animation".equals(key)) {
             VALUES[IDX_BOOT_ANIMATION] = match(value, BOOT_ANIMATION_VALUES, 0);
+        } else if ("startup_voice".equals(section) && "mode".equals(key)) {
+            VALUES[IDX_BOOT_VOICE] = match(value, STARTUP_VOICE_VALUES, 0);
         }
     }
 
@@ -501,6 +515,21 @@ public final class CarPlayConfigUi {
             ok = run(new String[]{
                 "/bin/sh", MODE_HELPER, "apply", value == 1 ? "mirror" : "alt"
             });
+        } else if (index == IDX_BOOT_VOICE) {
+            String[] pair = setting(index, value);
+            ok = run(new String[]{
+                "/bin/sh", CFG_HELPER, "set", pair[0], pair[1], pair[2]
+            });
+            if (ok && VALUES[IDX_MODE] == 0) {
+                if (run(new String[]{
+                    "/bin/sh", STARTUP_VOICE_HELPER, "apply"
+                })) {
+                    statusText = TEXT_BASE + 45;
+                } else {
+                    statusText = TEXT_BASE + 48;
+                    log("startup voice saved but payload apply failed");
+                }
+            }
         } else if (isBootSetting(index)) {
             String[] pair = setting(index, value);
             ok = run(new String[]{
@@ -641,6 +670,10 @@ public final class CarPlayConfigUi {
         if (index == IDX_BOOT_ANIMATION) {
             return new String[]{"startup_logo", "animation",
                 BOOT_ANIMATION_VALUES[value]};
+        }
+        if (index == IDX_BOOT_VOICE) {
+            return new String[]{"startup_voice", "mode",
+                STARTUP_VOICE_VALUES[value]};
         }
         return new String[]{"siri", "short_press", value != 0 ? "true" : "false"};
     }
@@ -1028,6 +1061,14 @@ public final class CarPlayConfigUi {
             register(screen, IDX_BOOT_ANIMATION, bootAnimationItem);
             pageMenu.addWithPosition(bootAnimationItem, pos++);
             menuItems[IDX_BOOT_ANIMATION] = bootAnimationItem;
+
+            MenuItemController bootVoiceItem = combo(terminal, IDX_BOOT_VOICE,
+                TEXT3_BASE + 8,
+                new int[]{TEXT3_BASE + 9, TEXT3_BASE + 10, TEXT3_BASE + 11},
+                TEXT3_BASE + 12, 2509971);
+            register(screen, IDX_BOOT_VOICE, bootVoiceItem);
+            pageMenu.addWithPosition(bootVoiceItem, pos++);
+            menuItems[IDX_BOOT_VOICE] = bootVoiceItem;
 
             MenuItemController customPackItem = combo(terminal, IDX_CUSTOM_PACK,
                 TEXT2_BASE, new int[]{TEXT2_BASE + 1, TEXT2_BASE + 2},

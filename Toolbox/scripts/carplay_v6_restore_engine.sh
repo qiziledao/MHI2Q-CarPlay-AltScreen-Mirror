@@ -67,7 +67,7 @@ MODE=$(v6p /mnt/app/root/carplay-mode)
 HOOKS=$(v6p /mnt/app/root/hooks)
 MMI_MARKER=$(v6p /eso/hmi/engdefs/scripts/mqb/.mmi_mirror_autostart)
 
-v6_summary version 6.5.6
+v6_summary version 6.5.7
 v6_summary reason "${V6_RESTORE_REASON:-operator_request}"
 v6_summary volume "$V6_VOLUME"
 v6_summary backup "$BACKUP"

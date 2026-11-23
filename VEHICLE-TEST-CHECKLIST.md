@@ -64,7 +64,18 @@ RESULT: SUCCESS
 - 四种布局的卡片位置和大地图位置联动
 - 第二屏开机动画开关
 - 第二屏动画选择：Cupra SQ5 / 原厂
+- 第二屏开机语音：关闭 / SQ5 原声 / 自定义语音
 - Siri 短按
+
+开机语音默认必须为“关闭”。测试“自定义语音”后，下一次第二屏 runtime
+启动时应播放普通话女声：
+
+```text
+欢迎使用 CarPlay，祝您一路平安。
+```
+
+如果日志显示 `PHASE=DISCLAIMER_GATE result=TRIGGER`，随后出现
+`PHASE=DISCLAIMER_AUDIO result=PLAYED`，表示触发和播放链路正常。
 
 ## 第四步：FPS 设置不重启第二屏
 
@@ -190,6 +201,25 @@ STARTUP_LOGO=APPLIED enabled=1 animation=cupra
 PHASE=STARTUP_LOGO_BEGIN
 PHASE=STARTUP_LOGO_END
 ```
+
+## 第十步补充：第二屏开机语音
+
+在 `连接管理器 > 选项 > 关于 Apple CarPlay` 中选择
+`第二屏开机语音`：
+
+1. `关闭`：默认，不播放语音。
+2. `SQ5 原声`：播放源视频前 6.8 秒音频。
+3. `自定义语音`：播放 Tingting 女声：
+   `欢迎使用 CarPlay，祝您一路平安。`
+
+选择后，下一次第二屏 runtime 启动时播放。日志应包含：
+
+```text
+PHASE=DISCLAIMER_AUDIO result=PLAYED
+STARTUP_VOICE=APPLIED
+```
+
+旧版 6.9 秒免责声明 WAV 不应再被播放；默认 `off.audio` 是 0 字节 PCM 的 WAV。
 
 ## 第十一步：恢复演练
 

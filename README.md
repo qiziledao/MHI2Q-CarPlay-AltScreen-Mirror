@@ -2,7 +2,7 @@
 
 面向 **MIB2 High / MHI2Q** 车机的 CarPlay 第二屏与 MMI Mirror 集成项目。
 
-当前版本：**V6.5.6 HotSwitch WheelZoom（实车候选）**
+当前版本：**V6.5.7 StartupVoice（实车候选）**
 
 > 本项目将 CarPlay 直显、CarPlay RGI、MMI Mirror、原生 MMI 设置菜单和恢复逻辑
 > 合并为一个安装包。安装、切换和卸载均可在车机界面完成。
@@ -33,6 +33,7 @@
 - **双模式切换**：CarPlay 直显和 MMI Mirror 通过同一份持久化状态切换。
 - **RGI 自定义**：支持自定义 RGI 包、透明度、布局位置和大地图联动。
 - **第二屏开机动画**：支持关闭、原厂和 Cupra SQ5 三种方式。
+- **第二屏开机语音**：支持关闭、SQ5 原声和自定义 Tingting 女声。
 - **失败自动恢复**：生产文件写入失败时自动恢复原厂 CarPlay 状态。
 - **完整日志**：安装、卸载、回滚和热应用均生成独立日志目录。
 
@@ -76,7 +77,7 @@ renderer 和 BaseVideo 所有权，不再替换 JAR，也不要求完整重启�
 必须确认绿色菜单主标题为：
 
 ```text
-MQB CODING - MIB Toolbox v6.5.6 HotSwitch WheelZoom
+MQB CODING - MIB Toolbox v6.5.7 StartupVoice
 ```
 
 > 为什么需要这一步：绿色菜单执行的是车机内部
@@ -154,6 +155,7 @@ SD 卡新包
 - 方向盘语音键短按 Siri
 - 第二屏开机动画开关
 - 第二屏动画：原厂 / Cupra SQ5
+- 第二屏开机语音：关闭 / SQ5 原声 / 自定义语音
 
 ### 修改后的生效方式
 
@@ -166,6 +168,7 @@ SD 卡新包
 | Siri 短按 | HMI / 车机重启 |
 | CarPlay 直显 / MMI Mirror | renderer 热切换，无需重启 |
 | 第二屏开机动画 | 下一次第二屏 runtime 启动时生效 |
+| 第二屏开机语音 | 下一次第二屏 runtime 启动时生效 |
 
 ## 卸载与恢复原厂
 

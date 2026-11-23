@@ -12,6 +12,7 @@ It covers the complete normal `config.ini` contract:
 - custom RGI pack: auto / off
 - format-2 pack day/night transparency, four layout positions and large-map link
 - Siri on steering-wheel voice-key short press
+- second-screen startup voice: off / SQ5 original / custom Tingting voice
 
 The MMI menu calls:
 
@@ -20,6 +21,7 @@ The MMI menu calls:
 /eso/hmi/engdefs/scripts/mqb/carplay_mode.sh apply alt|mirror
 /eso/hmi/engdefs/scripts/mqb/carplay_apply_runtime.sh
 /eso/hmi/engdefs/scripts/mqb/carplay_rgi_manifest_ui.sh
+/eso/hmi/engdefs/scripts/mqb/carplay_startup_voice_ui.sh
 ```
 
 Therefore the native MMI page and green menu share the same configuration files,
