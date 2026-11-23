@@ -204,12 +204,12 @@ fi
 
 begin_case "Software-update metainfo preserves the vehicle-tested layout"
 update_meta="$PACKAGE/metainfo2.txt"
-if grep -q '^release = "MQB Coding Toolbox V6\.5\.7 StartupVoice"' "$update_meta" &&
+if grep -q '^release = "MQB Coding Toolbox V6\.5\.8 AudiNeon"' "$update_meta" &&
    grep -q '^skipSaveTrainName = "true"' "$update_meta" &&
    grep -q '^FinalScript = "./Toolbox/final/finalScript.sh"' "$update_meta" &&
    grep -q '^\[Toolbox\\final\\Dir\]' "$update_meta" &&
    grep -q '^CheckSumSize = "524288"' "$update_meta" &&
-   grep -q 'Version = "6507"' "$update_meta"; then
+   grep -q 'Version = "6508"' "$update_meta"; then
     ok
 else
     bad "metainfo descriptor layout or version is invalid"
@@ -265,7 +265,7 @@ else
     bad "MMI Mirror wheel-zoom callback or artifact hash is missing"
 fi
 
-begin_case "Second-screen startup selector swaps stock/Cupra SQ5/off variants"
+begin_case "Second-screen startup selector swaps stock/Audi Neo/off variants"
 boot_sd="$case_dir/boot-sd"
 boot_root="$case_dir/boot-root"
 boot_cfg="$boot_root/mnt/app/root/carplay-altscreen/config.ini"
@@ -277,15 +277,20 @@ cp "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mi
     "$boot_sd/Toolbox/carplay_alt_screen/mirror_display/release/"
 cp "$PACKAGE/Toolbox/carplay_alt_screen/startup_logo/"* \
     "$boot_sd/Toolbox/carplay_alt_screen/startup_logo/"
+printf '%s\n' '[startup_logo]' 'enabled = true' 'animation = audi' > "$boot_cfg"
+V6_VOLUME="$boot_sd" CARPLAY_STARTUP_LOGO_PREFIX="$boot_root" \
+    /bin/sh "$BOOT_UI" apply > "$case_dir/logo-audi.txt" 2>&1
+audi_rc=$?
+audi_sum=$(shasum -a 256 "$boot_target" | awk '{print $1}')
+expected_audi=$(shasum -a 256 \
+    "$boot_sd/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-audi-neon" |
+    awk '{print $1}')
 printf '%s\n' '[startup_logo]' 'enabled = true' 'animation = cupra' > "$boot_cfg"
 V6_VOLUME="$boot_sd" CARPLAY_STARTUP_LOGO_PREFIX="$boot_root" \
-    /bin/sh "$BOOT_UI" apply > "$case_dir/logo-cupra.txt" 2>&1
-cupra_rc=$?
-cupra_sum=$(shasum -a 256 "$boot_target" | awk '{print $1}')
-expected_cupra=$(shasum -a 256 \
-    "$boot_sd/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-cupra-sq5" |
-    awk '{print $1}')
-printf '%s\n' '[startup_logo]' 'enabled = false' 'animation = cupra' > "$boot_cfg"
+    /bin/sh "$BOOT_UI" apply > "$case_dir/logo-legacy-cupra.txt" 2>&1
+legacy_rc=$?
+legacy_sum=$(shasum -a 256 "$boot_target" | awk '{print $1}')
+printf '%s\n' '[startup_logo]' 'enabled = false' 'animation = audi' > "$boot_cfg"
 V6_VOLUME="$boot_sd" CARPLAY_STARTUP_LOGO_PREFIX="$boot_root" \
     /bin/sh "$BOOT_UI" apply > "$case_dir/logo-off.txt" 2>&1
 off_rc=$?
@@ -301,15 +306,56 @@ stock_sum=$(shasum -a 256 "$boot_target" | awk '{print $1}')
 expected_stock=$(shasum -a 256 \
     "$boot_sd/Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display" |
     awk '{print $1}')
-if [ "$cupra_rc" -eq 0 ] && [ "$off_rc" -eq 0 ] && [ "$stock_rc" -eq 0 ] &&
-   [ "$cupra_sum" = "$expected_cupra" ] &&
+if [ "$audi_rc" -eq 0 ] && [ "$legacy_rc" -eq 0 ] &&
+   [ "$off_rc" -eq 0 ] && [ "$stock_rc" -eq 0 ] &&
+   [ "$audi_sum" = "$expected_audi" ] &&
+   [ "$legacy_sum" = "$expected_audi" ] &&
    [ "$off_sum" = "$expected_off" ] &&
    [ "$stock_sum" = "$expected_stock" ] &&
+   assert_contains "$case_dir/logo-legacy-cupra.txt" \
+       "STARTUP_LOGO=APPLIED enabled=1 animation=audi" &&
    assert_contains "$BOOT_UI" "mount -uw /mnt/app" &&
    assert_contains "$BOOT_UI" "mount -ur /mnt/app"; then
     ok
 else
     bad "startup-logo selector did not swap the expected binary"
+fi
+
+begin_case "Audi Neon asset is centered full-plane 7-color ALTLOGO1"
+python3 - "$PACKAGE/Toolbox/carplay_alt_screen/startup_logo/audi_neon.z" <<'PY'
+import struct
+import sys
+import zlib
+
+import numpy as np
+
+data = open(sys.argv[1], "rb").read()
+magic, width, height, fps, frames = struct.unpack_from("<8sIIII", data, 0)
+assert magic == b"ALTLOGO1"
+assert (width, height, fps, frames) == (1440, 455, 30, 162)
+assert len(data) <= 3830130
+offset = 24
+colors = set()
+for index in range(frames):
+    size = struct.unpack_from("<I", data, offset)[0]
+    offset += 4
+    raw = zlib.decompress(data[offset:offset + size])
+    offset += size
+    assert len(raw) == width * height * 4
+    if index in (0, frames // 2, frames - 1):
+        pixels = np.frombuffer(raw, dtype=np.uint8).reshape(-1, 4)[:, :3][:, ::-1]
+        colors.update(map(tuple, pixels[
+            np.unique(pixels, axis=0, return_index=True)[1]]))
+assert offset == len(data)
+assert len(colors) <= 7
+print(f"AUDI_NEON=PASS bytes={len(data)} frames={frames} colors={len(colors)}")
+PY
+if [ "$?" -eq 0 ] &&
+   grep -Eq '^[[:space:]]*animation[[:space:]]*=[[:space:]]*audi' "$PACKAGE/config.ini" &&
+   grep -Eq '^[[:space:]]*enabled[[:space:]]*=[[:space:]]*true' "$PACKAGE/config.ini"; then
+    ok
+else
+    bad "Audi Neon asset or default configuration is invalid"
 fi
 
 begin_case "Startup voice defaults off and old embedded WAV is removed"
@@ -325,7 +371,7 @@ from pathlib import Path
 root=Path(sys.argv[1])
 for rel in [
  'Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display',
- 'Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-cupra-sq5',
+ 'Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-audi-neon',
  'Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-no-logo',
 ]:
  b=(root/rel).read_bytes(); h=struct.unpack_from('<16sHHIIIIIHHHHHH',b)
@@ -349,7 +395,7 @@ begin_case "Startup voice trigger ignores legacy config hash branches"
 voice_trigger_ok=1
 for binary in \
     "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display" \
-    "$PACKAGE/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-cupra-sq5" \
+    "$PACKAGE/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-audi-neon" \
     "$PACKAGE/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-no-logo"; do
     [ "$(xxd -p -s 0xcec0 -l 4 "$binary")" = "0000a0e1" ] || voice_trigger_ok=0
     [ "$(xxd -p -s 0xced4 -l 4 "$binary")" = "0000a0e1" ] || voice_trigger_ok=0
@@ -496,7 +542,7 @@ import struct, sys
 from pathlib import Path
 root = Path(sys.argv[1])
 base = root / "Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display"
-cupra = root / "Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-cupra-sq5"
+audi = root / "Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-audi-neon"
 off = root / "Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-no-logo"
 stock = base.read_bytes()
 header = struct.unpack_from("<16sHHIIIIIHHHHHH", stock)
@@ -507,7 +553,7 @@ names = stock[strings[4]:strings[4] + strings[5]]
 alt = next(s for s in sections
            if names[s[0]:names.find(b"\0", s[0])] == b".altlogo")
 start, end = alt[4], alt[4] + alt[5]
-for candidate in (cupra, off):
+for candidate in (audi, off):
     data = candidate.read_bytes()
     assert len(data) == len(stock)
     assert data[:start] == stock[:start]
@@ -801,7 +847,8 @@ if assert_contains "$case_dir/hmi-javap.txt" "/carplay_apply_runtime.sh" &&
    assert_contains "$case_dir/hmi-javap.txt" "/carplay_startup_voice_ui.sh" &&
    assert_contains "$case_dir/hmi-javap.txt" "自定义 RGI 包" &&
    assert_contains "$case_dir/hmi-javap.txt" "第二屏开机动画" &&
-   assert_contains "$case_dir/hmi-javap.txt" "第二屏开机语音"; then
+   assert_contains "$case_dir/hmi-javap.txt" "第二屏开机语音" &&
+   assert_contains "$case_dir/hmi-javap.txt" "Audi 四环"; then
     ok
 else
     bad "built HMI class is missing auto-apply, RGI or startup-logo controls"

@@ -185,7 +185,7 @@ public final class CarPlayConfigUi {
         "开启（播放所选动画）",
         "关闭后跳过第二屏启动动画；切换后自动重启第二屏 runtime。",
         "第二屏动画选择",
-        "Cupra SQ5",
+        "Audi 四环",
         "原厂",
         "选择第二屏启动时播放的动画资源。",
         "第二屏开机语音",
@@ -248,7 +248,7 @@ public final class CarPlayConfigUi {
         "false", "true"
     };
     private static final String[] BOOT_ANIMATION_VALUES = new String[]{
-        "cupra", "stock"
+        "audi", "stock"
     };
 
     private static final int[] DEFAULTS = new int[]{

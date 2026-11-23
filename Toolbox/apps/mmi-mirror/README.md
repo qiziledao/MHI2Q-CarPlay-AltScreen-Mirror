@@ -64,11 +64,11 @@ Size:   254715 bytes
 SHA256: 987CAB99FB79B5A45C7A63521805429022790031F98E4305B38233E87E8B3638
 
 carplay_hook-unified.jar
-Size:   209155 bytes
-SHA256: 416B46C4BE9076503E3B614F14D5EB849FDE05809D667D7E442D4ABF95494F61
+Size:   209157 bytes
+SHA256: 690BBD0A5D7A19AC3603A810349DB928BECFF4AB62D938C9A690B0C833B2D0EE
 V6 patch: MMI native config menu with automatic runtime apply, RGI pack controls
          and second-screen startup-logo controls
-         (V6_CONFIG_UI_V4_STARTUP_LOGO)
+         (V6_CONFIG_UI_V5_AUDI_NEON)
 Wheel zoom: ClusterService.onMagnificationChanged -> WheelZoomBridge
             -> /tmp/mmi-mirror-wheel-zoom.events -> native
             changeMapZoomLevel (one signed step record per callback)

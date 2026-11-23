@@ -57,7 +57,7 @@ for f in \
     "$SCRIPTS/altscreen_cfg_ui.sh" \
     "$SCRIPTS/carplay_rgi_manifest_ui.sh" \
     "$SCRIPTS/carplay_startup_logo_ui.sh" \
-    "$V6_VOLUME/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-cupra-sq5" \
+    "$V6_VOLUME/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-audi-neon" \
     "$V6_VOLUME/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-no-logo" \
     "$V6_VOLUME/Toolbox/carplay_alt_screen/hmi/carplay_hook-basevideo3.jar" \
     "$V6_VOLUME/Toolbox/apps/carplay-rgi/carplay_hook.jar" \

@@ -288,7 +288,7 @@ cfg_reset() {
   cfg_write rgi    black_frame   1        || cfg_ok=0
   cfg_write siri   short_press   true     || cfg_ok=0
   cfg_write startup_logo enabled  true    || cfg_ok=0
-  cfg_write startup_logo animation cupra  || cfg_ok=0
+  cfg_write startup_logo animation audi   || cfg_ok=0
   [ "$cfg_ok" = 1 ] || { echo "FAILED: config.ini is not writable"; return 1; }
   echo "All twelve values are back at their defaults."
   echo "The native MMI page applies FPS and RGI automatically."

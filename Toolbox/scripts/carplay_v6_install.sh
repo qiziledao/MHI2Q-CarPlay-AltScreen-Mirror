@@ -71,7 +71,7 @@ cpv6_check_package() {
     cpv6_require "$CPV6_SCRIPTS/carplay_rgi_manifest_ui.sh" || CPV6_OK=1
     cpv6_require "$CPV6_SCRIPTS/carplay_startup_logo_ui.sh" || CPV6_OK=1
     cpv6_require "$CPV6_SCRIPTS/carplay_startup_voice_ui.sh" || CPV6_OK=1
-    cpv6_require "$CPV6_VOLUME/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-cupra-sq5" || CPV6_OK=1
+    cpv6_require "$CPV6_VOLUME/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-audi-neon" || CPV6_OK=1
     cpv6_require "$CPV6_VOLUME/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-no-logo" || CPV6_OK=1
     for CPV6_VOICE in off sq5 custom; do
         cpv6_require "$CPV6_VOLUME/Toolbox/carplay_alt_screen/startup_voice/$CPV6_VOICE.audio" || CPV6_OK=1
@@ -185,7 +185,7 @@ cpv6_mark() {
     v6_summary phase "$V6_STEP"
     mkdir -p "$CPV6_SD" || return 1
     {
-        echo "version=6.5.7"
+        echo "version=6.5.8"
         echo "step=$1"
         echo "default_mode=$CPV6_DEFAULT_MODE"
         date
@@ -351,7 +351,7 @@ cpv6_mark complete
 : > "$CPV6_STORE/HOT_MODE_ENABLED" ||
     cpv6_fail "could not enable seamless mode switching"
 {
-    echo "version=6.5.7"
+    echo "version=6.5.8"
     echo "installed=$(date 2>/dev/null || echo unknown)"
     echo "default_mode=$CPV6_DEFAULT_MODE"
     echo "firmware=${VERSION:-unknown}"

@@ -38,13 +38,14 @@ def replace(stock_binary: Path, stock_plain: Path, replacement: Path, output: Pa
     altlogo = section(binary, ".altlogo")
     offset, size = altlogo[4], altlogo[5]
     original = stock_plain.read_bytes()
-    if len(original) != size:
-        raise ValueError(f"stock asset size {len(original)} != .altlogo size {size}")
+    if len(original) > size:
+        raise ValueError(f"stock asset is larger than .altlogo: {len(original)} > {size}")
     new_payload = replacement.read_bytes()
     if not new_payload.startswith(b"ALTLOGO1") or len(new_payload) > size:
         raise ValueError("replacement must be ALTLOGO1 and fit .altlogo")
     ciphertext = bytes(binary[offset:offset + size])
-    keystream = xor_bytes(ciphertext, original)
+    stock_plaintext = original + bytes(size - len(original))
+    keystream = xor_bytes(ciphertext, stock_plaintext)
     plain = new_payload + bytes(size - len(new_payload))
     binary[offset:offset + size] = xor_bytes(plain, keystream)
     output.write_bytes(binary)

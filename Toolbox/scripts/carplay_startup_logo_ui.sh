@@ -75,14 +75,15 @@ case "$(printf '%s' "$enabled" | awk '{print tolower($0)}')" in
 esac
 case "$(printf '%s' "$animation" | awk '{print tolower($0)}')" in
     ''|stock) animation=stock ;;
-    cupra|cupra_sq5) animation=cupra ;;
+    audi|audi_neon) animation=audi ;;
+    cupra|cupra_sq5) animation=audi ;;
     *) echo "STARTUP_LOGO=FAIL reason=bad_animation"; exit 2 ;;
 esac
 
 if [ "$enabled" = 0 ]; then
     logo_copy "$VARIANTS/carplay-alt111-mirror-display-no-logo" || exit 1
-elif [ "$animation" = cupra ]; then
-    logo_copy "$VARIANTS/carplay-alt111-mirror-display-cupra-sq5" || exit 1
+elif [ "$animation" = audi ]; then
+    logo_copy "$VARIANTS/carplay-alt111-mirror-display-audi-neon" || exit 1
 else
     logo_copy "$STOCK" || exit 1
 fi

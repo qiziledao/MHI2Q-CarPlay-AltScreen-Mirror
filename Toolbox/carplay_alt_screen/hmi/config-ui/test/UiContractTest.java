@@ -36,12 +36,15 @@ public class UiContractTest {
         parse.invoke(null, new Object[]{"rgi", "opacity", "0.6"});
         parse.invoke(null, new Object[]{"rgi", "black_frame", "0"});
         parse.invoke(null, new Object[]{"siri", "short_press", "false"});
+        parse.invoke(null, new Object[]{"startup_logo", "enabled", "false"});
+        parse.invoke(null, new Object[]{"startup_logo", "animation", "audi"});
         parse.invoke(null, new Object[]{"startup_voice", "mode", "custom"});
 
         if (values[1] != 0 || values[2] != 2 || values[3] != 1
                 || values[4] != 1 || values[5] != 1 || values[6] != 1
                 || values[7] != 2 || values[8] != 0 || values[9] != 0
-                || values.length < 21 || values[20] != 2) {
+                || values.length < 21 || values[18] != 0 || values[19] != 0
+                || values[20] != 2) {
             throw new AssertionError("config mapping mismatch");
         }
         System.out.println("UI_CONTRACT=PASS texts=" + texts.length);

@@ -63,7 +63,7 @@ RESULT: SUCCESS
 - 自定义卡片白天/黑夜透明度
 - 四种布局的卡片位置和大地图位置联动
 - 第二屏开机动画开关
-- 第二屏动画选择：Cupra SQ5 / 原厂
+- 第二屏动画选择：Audi 四环 / 原厂
 - 第二屏开机语音：关闭 / SQ5 原声 / 自定义语音
 - Siri 短按
 
@@ -189,15 +189,15 @@ PHASE=CLUSTER_ZOOM_SUBMIT
 
 1. 保持 CarPlay 直显模式。
 2. 在 MMI 菜单把 `第二屏开机动画` 设为 `开启`。
-3. 把 `第二屏动画选择` 选为 `Cupra SQ5`。
-4. 菜单保存后第二屏 runtime 自动重启，检查是否播放 Cupra SQ5 动画。
+3. 把 `第二屏动画选择` 选为 `Audi 四环`。
+4. 菜单保存后第二屏 runtime 自动重启，检查是否播放 Audi 四环动画。
 5. 将 `第二屏开机动画` 设为 `关闭`，确认再次启动时直接进入 CarPlay。
 6. 将动画选择设为 `原厂` 并开启，确认原厂启动动画恢复。
 
 日志应包含：
 
 ```text
-STARTUP_LOGO=APPLIED enabled=1 animation=cupra
+STARTUP_LOGO=APPLIED enabled=1 animation=audi
 PHASE=STARTUP_LOGO_BEGIN
 PHASE=STARTUP_LOGO_END
 ```
