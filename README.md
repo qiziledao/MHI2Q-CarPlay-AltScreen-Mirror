@@ -1,185 +1,248 @@
-# MIB2 High toolbox
+# MHI2Q CarPlay AltScreen + MMI Mirror
 
-> **Git releases:** current version is stored in [VERSION](VERSION). Version
-> history starts at `v6.5.0`; see [ARCHIVE.md](ARCHIVE.md).
+面向 **MIB2 High / MHI2Q** 车机的 CarPlay 第二屏与 MMI Mirror 集成项目。
 
-> **CarPlay V6.5 SecondScreenLogo:** this package combines the V4.1Fix2 CarPlay display/configuration
-> runtime with MHI2Q CarPlay RGI and MMI Mirror. Install, switch and uninstall both
-> modes from `MQBCoding > Customization > CarPlay V6`.
->
-> All normal CarPlay options are also available in the native MMI page
-> `Connection manager > Options > About Apple CarPlay`.
->
-> 中文安装、切换、图形化配置和恢复说明见 [README-V6.md](README-V6.md)。
->
-> Minimal Green Menu, automatic native-menu apply, custom RGI controls, maximized
-> MMI Mirror geometry and second-screen startup-logo controls are documented in
-> [README-V6.5.md](README-V6.5.md).
+当前版本：**V6.5.5 SecondScreenLogo**
 
-The ultimate MIB2-HIGH toolbox for all your MIB2 High customization needs.
+> 本项目将 CarPlay 直显、CarPlay RGI、MMI Mirror、原生 MMI 设置菜单和恢复逻辑
+> 合并为一个安装包。安装、切换和卸载均可在车机界面完成。
 
-Note: this screen has the potential to ruin your MIB2 HIGH unit. The developers are not responsible for any troubles to anyone or anything caused by this toolbox.
-It's never our intention to harm any person, car or brand. Use the tools wisely, don't be a douche.
+> [!WARNING]
+> 本项目会修改车机显示栈和 CarPlay 预加载配置。仅应在支持的固件、车辆静止且供电
+> 稳定的条件下测试。首次刷写前必须保留原厂备份和可用的恢复 SD 卡。
 
-Note2: This is **not** a universal Jailbreak-like solution for all your needs and firmware versions.
+## 当前实车验证环境
 
-Note3: If you're a business that tries to make a profit off of this:  Don't be an asshole, don't charge money for this. This project is done in our free time, out of love for the community. I've risked bricking my own hardware while testing, and invested a lot of time in the research. Instead of making money, why not support this project with your knowledge or a [small donation](https://paypal.me/chillout1) or become a [Patreon](https://patreon.com/jille). 
+| 项目 | 状态 |
+| --- | --- |
+| 车机平台 | MIB2 High / MHI2Q |
+| 固件 | `MHI2Q_CN_AUG22_P1301` |
+| 默认模式 | CarPlay 直显 |
+| 安装入口 | 绿色菜单 `CarPlay V6` |
+| 日常配置 | MMI 原生菜单 |
+| 恢复方式 | 安装失败自动回滚；绿色菜单可手动卸载 |
 
-# Requirements
-- Read the entire readme
-- At least 1 healthy set of brains
-- An MIB2 HIGH or MIB2.5 HIGH infotainment unit. It will **not** work on MIB1 or MIB2 Standard units. Discover Media / Compostion Media is not MIB2 HIGH!
-- 1 empty, **FAT32 formatted** SD-card, with enough space. Everything bigger than 1GB is fine
-- Some place to save your backups
+本项目不是通用越狱工具，也不保证适用于其他 MIB1、MIB2 Standard、Discover Media
+或 Composition Media。其他固件必须先完成兼容性检查。
 
-## Optional requirements ##
-- Python 2.7, if you want to extract/compress graphics containers (canim/mcf)
-- A text-editor, if you want to make your own green menu files or scripts
-- Picture editing software, if you want to customize graphics files
+## 功能概览
 
-# How to install
-- If you've installed a previous version (before V4.0) of the toolbox: clean your SD-card before trying to install.
-- Download all files from the repository. This can be either as a git clone or "Download zip" from github then extract the zip.
-- Put all files and folders on an empty SD-card, preferable >1GB.
-- Put the SD-card in one of the slots of your MIB2-unit. 
-- Make sure there's only 1 SD-card in your unit, otherwise the scripts don't know where to look.
-- Hold the MENU button on your MIB2 until the service screen appears.
-- Select the "Software updates/versions" menu, then hit the "Update" button in top right corner.
-- Select the SD-card and select MQB Coding MIB2 Toolbox.
-- Let the unit run the entire software update. It will reboot several times before showing a screen listing a lot of modules as N/A. The Toolbox line should be Y. You can then hit the back button in the top right corner. 
-- When it's done, it will ask you to connect a computer and clear the error codes. This is not needed, you can hit the "Cancel" button..
-- The unit will restart one final time and you're back at the main car menu. Installation is now done.
-- Hold the MENU button, and go to TESTMODE. On older versions you can go to the developer menu by holding the MENU button for about 10 seconds.
-- Go to the Green Developer Menu
-- There will be an additional menu called "mqbcoding". When you see this, the installation was succesful.
-- Go to mqbcoding, and you will see the following:
+- **CarPlay 直显**：在仪表第二屏显示 CarPlay、转向卡片、RGI 和 Siri 短按。
+- **MMI Mirror**：在第二屏显示 MMI 中控完整画面，可叠加 CarPlay 动态信息。
+- **MMI 原生设置**：常规设置直接在中控菜单修改，无需编辑 `config.ini`。
+- **双模式切换**：CarPlay 直显和 MMI Mirror 通过同一份持久化状态切换。
+- **RGI 自定义**：支持自定义 RGI 包、透明度、布局位置和大地图联动。
+- **第二屏开机动画**：支持关闭、原厂和 Cupra SQ5 三种方式。
+- **失败自动恢复**：生产文件写入失败时自动恢复原厂 CarPlay 状态。
+- **完整日志**：安装、卸载、回滚和热应用均生成独立日志目录。
 
-![The MQB Coding toolbox menu](https://i.imgur.com/wGUZ4xw.png)
+## 两种显示模式
 
-- You're now done.
-- Enjoy!
+| 模式 | 仪表第二屏 | 配置入口 |
+| --- | --- | --- |
+| CarPlay 直显 | CarPlay、转向卡片、RGI | `连接管理器 > 选项 > 关于 Apple CarPlay` |
+| MMI Mirror | 完整 MMI 中控画面 | 同一 MMI 原生设置页 |
 
-# How to do a manual installation
-- Put the mib2-toolbox on an SD-card and insert it into the MIB-unit SD1 slot.
-- Make a connection to the debug console of the unit (either via D-Link Dub-E100 or ASIX AX88179 on the USB port, or serial interface on the back of the unit)
-- Log in
-- Mount the SD card:
-  * `mount -uw /net/mmx/fs/sda0` 
-- Run the finalScript:  
-  * `sh /net/mmx/fs/sda0/Toolbox/final/finalScripts.sh`
+两种模式不能同时运行。切换模式后需要完整重启车机才能生效。
 
-- Hold the MENU button, and go to TESTMODE. On older versions you can go to the developer menu by holding the MENU button for about 10 seconds.
-- Go to the Green Developer Menu
-- There will be an additional menu called "mqbcoding". When you see this, the installation was succesful.
-- You're now done.
-- Enjoy!
+## 安装前准备
 
-# Green menu screen overview:
+- MIB2 High / MHI2Q 车机。
+- 一张 FAT32 SD 卡，建议 8 GB 以上。
+- SD 卡根目录直接包含 `Toolbox/`、`config.ini` 和 `RGI/`。
+- 车机内只保留这一张 Toolbox SD 卡，避免脚本选错介质。
+- 安装和恢复期间保持发动机供电或稳定充电，不要拔卡或断电。
+- 首次安装必须保留 `MMI-Cockpit-Carplay/backup/original/`。
 
-```
-MQBCoding Main
-|
-+---Customization                       # Customization features
-|   +---Adaptations                     # Adaptation channels
-|       +---CarDeviceBUSAssignment
-|       +---CarFunctionsList_BAP
-|       +---CarFunctionsList_CAN
-|       +---CarMenuOperation
-|       +---HMI_FunctionBlockingTable
-|       +---RCCAdaptions
-|       +---VariantInfo
-|       +---VehicleConfiguration
-|       +---WLAN
-|   +---Advanced                        # Import shadow file, FECs pf.conf and such
-|   +---AndroidAuto                     # Android Auto custom apps patch
-|   +---Coding                          # Long coding editor
-|   +---Display                         # Displaymanager and other related features
-|   +---GreenMenu                       # Import new GreenMenu screens and scripts
-|   +---Language                        # Replacing language data
-|   +---Navigation                      # Navigation tweaks
-|   +---Privacy                         # Privacy features
-|   +---Skin                            # Skin graphics import
-|   +---Sounds                          # Sounds import (experimental)
-|   +---Startup                         # Startup graphics import
-|   +---Updates                         # Custom SWDL modes and emergency
-|   +---Various                         # Various tweaks
-|
-+---Disclaimer                          # Some wise words
-|
-+---Dump                                # Dump various data to SD-card
-|
-+---History                             # Version history of the Toolbox
-|
-+---MIB_Information                     # Information about the unit
-|   +---Password                        # Password finder
-|
-+---Uninstall                           # Uninstalls and or cleans up the MIB Toolbox
+## 安装与部署
+
+车内界面使用英文的地方保留原始英文名称，便于与屏幕逐项对应。
+
+### 第一步：通过红色菜单部署 Toolbox
+
+红色菜单是车机系统软件更新入口；绿色菜单是 Toolbox 应用入口。
+
+1. 将 SD 卡插入车机。
+2. 长按 `MENU`，或按车型要求使用 `NAV/MAP + MEDIA` 进入 Service/红色菜单。
+3. 打开 `Software updates/versions`。
+4. 点击右上角 `Update`。
+5. 选择 SD 卡和 `MQB Coding MIB2 Toolbox`。
+6. 等待更新完成。更新期间车机可能多次重启。
+7. 模块结果页面中 `Toolbox` 应为 `Y`。
+8. 若提示清除故障码，可以先选择 `Cancel`。
+9. 完整重启车机。
+
+必须确认绿色菜单主标题为：
+
+```text
+MQB CODING - MIB Toolbox v6.5.5 SecondScreenLogo
 ```
 
-# How to use the new screens
-Most screens have a description inside, or show information when running a script. It's always wise to have an SD-card in slot 1.
+> 为什么需要这一步：绿色菜单执行的是车机内部
+> `/eso/hmi/engdefs/scripts/mqb/` 中的安装脚本，不是直接执行 SD 卡脚本。
+> 修改安装逻辑或菜单入口后，必须通过红色菜单把新脚本部署到车机。
 
-## dump
-Here you can dump various things which you need to customise you unit. Make sure a SD-card is inserted.
+### 第二步：通过绿色菜单安装 CarPlay V6
 
-## customization
-### androidauto
-This screen has 2 buttons:
-- Patch Android Auto to enable custom third party apps. No root is needed on your phone.
-- Recover the original gal.json file in case you didn't like the patch or something is not working right.
+重新进入绿色菜单：
 
-### skin
-This screen lets you install new images.mcf for each of the 6 skin-folders, from the SkinFiles folder on your SD-card. Use the dump files as a guideline. Don't install any files that are meant for other firmwares because it **will** mess up your graphics and functionalities of your infotainment unit.
-This screen will also let you recover the skins from backup.
+```text
+MQBCoding > Customization > CarPlay V6
+```
 
-## greenmenu
-This screen will let you import new .esd files from the GreenMenu folder on your SD-card.
+首次安装或升级选择：
 
-# How to use the tools
-In the Tools folder you will find a couple of tools:
-- extract-canim_seat.py
-- extract-canim_vw.py
+```text
+INSTALL / UPDATE - default CarPlay display
+```
 
-These are Python-scripts to extract startup screen files (.canim files) in 2 formats. If one of the scripts doesn't extract your canim, try the other one. Both work in the same way: extract_canim.py <filename> <outdir>, for instance: 
+等待屏幕显示：
 
-```extract_canim.py test.canim .\testfiles\```
+```text
+RESULT: SUCCESS
+```
 
-- extract-mcf.py
- 
-This a python script to extract skinfile containers (mcf) and it works similar to the canim-extract: extract_mcf.py <filename> <outdir>, for instance:
- 
- ```extract_mcf.py images.mcf .\extracted\```
- 
- 
-- compress-canim_seat.py
-- compress-canim_vw.py
+随后完整重启车机。
 
-These are the scripts to compress the startup-screens. Make sure you use the same compress-method you used when extracting. Usage: compress-canim.py <original-file> <new-file> <imagesdir>, for instance:
+### 第三步：确认 MMI 原生菜单
 
-```compress-canim.py test.canim modified.canim .\testfiles\```
+连接 iPhone 后进入：
 
-- compress-mcf.py
-This is the script to compress the MCF-container. Usage: compress-mif.py <original-file> <new-file> <imagesdir>, for instance:
-  
-```compress-mcf.py images.mcf images2.mcf .\extracted\```
+```text
+连接管理器 > 选项 > 关于 Apple CarPlay
+```
 
-- extract-cff.py
-This script can extract images.cff files, container files for navigation icons and materials. Usage: extract-cff.py <output dir>, for instance:
-  
-```extract-cff.py images.cff c:\extracted\```
+应能看到显示模式、转向卡片、RGI、分辨率和第二屏动画等设置。
 
+## 红色菜单和绿色菜单的区别
 
-## F.A.Q.
-If you run into any issues, consult the [F.A.Q.](https://github.com/jilleb/mib2-toolbox/blob/master/FAQ.md).
+| 菜单 | 作用 |
+| --- | --- |
+| 红色菜单 / Service | 更新 Toolbox、部署 `.esd` 菜单和车机内部脚本 |
+| 绿色菜单 / GEM | 执行 CarPlay V6 安装、卸载和恢复 |
 
-## Supported firmware versions
-This toolbox probably doesn't work on all available firmware versions but the current SD-card installtion mproves to be mostly compatible with most firmwares.
+正常流程：
 
+```text
+SD 卡新包
+  -> 红色菜单更新 Toolbox
+  -> 新脚本进入 /mnt/app
+  -> 绿色菜单执行 CarPlay 安装
+  -> 完整重启车机
+```
 
-# Disclaimer:
-**Warning** These screens have the potential to break your unit and void your warranty. Be careful. We are not responsible for any troubles to you, your car or software. MQB Coding is always looking for cool hacks and retrofits to increase the potential of the MQB platform. It's never our intention to harm any person, car or brand.
+只修改 `config.ini`、RGI 资源或运行数据时，通常不需要重复部署 Toolbox。修改
+绿色菜单、安装脚本、恢复脚本或默认模式逻辑时，需要重新执行红色菜单更新。
 
-## Support this project
+## MMI 原生菜单常规设置
 
-You're always welcome to support this project with your knowledge, ideas or a [small donation](https://paypal.me/chillout1) to my Paypal or [Patreon](https://patreon.com/jille). 
+以下内容可以全部在 MMI 中设置，无需手工编辑 `config.ini`：
+
+- 显示模式：CarPlay 直显 / MMI Mirror
+- 手机转向卡片 `ON/OFF`
+- 卡片位置：左 / 右 / 上
+- 第二屏分辨率
+- 第二屏帧率
+- 仪表屏物理尺寸
+- RGI 导航箭头 `ON/OFF`
+- 自定义 RGI 包：自动 / 关闭
+- RGI 黑底不透明度
+- 原车转向黑框
+- 自定义格式 2 卡片白天/黑夜透明度
+- 四种布局位置及经典/运动大地图联动
+- 方向盘语音键短按 Siri
+- 第二屏开机动画开关
+- 第二屏动画：原厂 / Cupra SQ5
+
+### 修改后的生效方式
+
+| 设置 | 生效方式 |
+| --- | --- |
+| 帧率、RGI 开关、透明度和自定义包 | 第二屏 runtime 自动重启 |
+| 卡片位置、分辨率和物理尺寸 | 重新连接一次 CarPlay |
+| Siri 短按 | HMI / 车机重启 |
+| CarPlay 直显 / MMI Mirror | 完整车机重启 |
+| 第二屏开机动画 | 下一次第二屏 runtime 启动时生效 |
+
+## 卸载与恢复原厂
+
+绿色菜单：
+
+```text
+MQBCoding > Customization > CarPlay V6
+> UNINSTALL / RESTORE FACTORY - press twice
+```
+
+第一次按下只进入确认状态，不会修改车机；同一启动周期内再次按下才开始恢复。
+
+恢复过程依赖首次安装保存的原厂备份：
+
+```text
+MMI-Cockpit-Carplay/backup/original/
+```
+
+不要删除、覆盖或手工修改该目录。
+
+安装中途失败时，V6 会自动尝试恢复原厂 CarPlay。最终结果通常是：
+
+- `FAILED_ROLLED_BACK`：安装失败，但原厂状态已经恢复并通过校验。
+- `RECOVERY_REQUIRED`：自动恢复不完整，需要使用绿色菜单恢复功能。
+
+## 日志位置
+
+每次操作在 SD 卡生成独立目录：
+
+```text
+MMI-Cockpit-Carplay/logs/v6/install_<时间>/
+MMI-Cockpit-Carplay/logs/v6/restore_<时间>/
+```
+
+主要文件：
+
+```text
+install.log / restore.log   主流程日志
+RESULT.txt                  最终结果、失败阶段和重启要求
+RECOVERY.txt                自动恢复失败时的处理指引
+*.log                       每个安装步骤的完整输出
+```
+
+屏幕最后显示的 `Log:` 路径就是本次日志的准确位置。
+
+## 目录说明
+
+```text
+Toolbox/                    车机脚本、绿色菜单和运行程序
+Toolbox/GEM/                绿色菜单 .esd 文件
+Toolbox/scripts/            安装、配置、日志和恢复脚本
+Toolbox/apps/               RGI、MMI Mirror 等运行产物
+RGI/                        自定义 RGI 资源和 manifest
+config.ini                  兼容配置，常规设置可改由 MMI 菜单管理
+MMI-Cockpit-Carplay/        运行状态、原厂备份和日志
+```
+
+## 已知限制
+
+- MMI Mirror 暂不支持方向盘滚轮缩放。
+- MMI Mirror AutoStart 长时间运行可能触发黑屏，建议按需手动启动。
+- 两套模式共享显示资源，不允许同时运行。
+- 当前重点验证固件为 `MHI2Q_CN_AUG22_P1301`。
+
+## 文档
+
+- [完整中文使用与恢复说明](README-V6.md)
+- [V6.5 第二屏动画说明](README-V6.5.md)
+- [实车测试检查清单](VEHICLE-TEST-CHECKLIST.md)
+- [版本与发布](https://github.com/yzq0931/MHI2Q-CarPlay-AltScreen-Mirror/releases)
+- [问题与反馈](https://github.com/yzq0931/MHI2Q-CarPlay-AltScreen-Mirror/issues)
+- [上游 MIB2 Toolbox 英文说明](README-UPSTREAM.md)
+
+## 来源与许可
+
+本项目整合并扩展了以下工程：
+
+- `V4.1Fix2` CarPlay AltScreen 体系
+- `MHI2Q-CarPlay-RGI-MMI-Mirror`
+- MIB2 High Toolbox
+
+相关许可证和第三方声明见 [LICENSE](LICENSE) 及各运行目录中的许可文件。
 
