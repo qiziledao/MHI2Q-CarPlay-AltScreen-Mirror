@@ -236,13 +236,35 @@ MMI-Cockpit-Carplay/        运行状态、原厂备份和日志
 - [问题与反馈](https://github.com/yzq0931/MHI2Q-CarPlay-AltScreen-Mirror/issues)
 - [上游 MIB2 Toolbox 英文说明](README-UPSTREAM.md)
 
-## 来源与许可
+## 特别致谢与开源来源
 
-本项目整合并扩展了以下工程：
+本项目的安装框架、CarPlay 直显、Route Guidance、MMI Mirror、仪表渲染和绿色菜单，
+都建立在这些开源项目及其作者长期研究和公开代码的基础上。特别感谢：
 
-- `V4.1Fix2` CarPlay AltScreen 体系
-- `MHI2Q-CarPlay-RGI-MMI-Mirror`
-- MIB2 High Toolbox
+| 作者 / 项目维护者 | 开源项目 | 对本项目的主要贡献 |
+| --- | --- | --- |
+| **yuedizhibo** | [MHI2Q-CarPlay-AltScreen](https://github.com/yuedizhibo/MHI2Q-CarPlay-AltScreen) | CarPlay 第二屏 hook、显示进程、安装与恢复脚本、绿色菜单和文档；本项目 `V4.1Fix2` 直显体系的重要基础。 |
+| **yuedizhibo** | [mib2q-MMI-Cockpit-Mirror](https://github.com/yuedizhibo/mib2q-MMI-Cockpit-Mirror) | MIB2Q MMI 中控完整画面实时镜像至 Virtual Cockpit 的主要实现基础。 |
+| **Lanye-z** | [MHI2Q-CarPlay-RGI-MMI-Mirror](https://github.com/Lanye-z/MHI2Q-CarPlay-RGI-MMI-Mirror) | 将 CarPlay RGI、MMI Mirror 和 Toolbox 操作层整合为可在实车部署的工程，对本项目前期融合起到关键作用。 |
+| **LuKa（@LuKa_dev）** | [mib2q-carplay-rgi](https://github.com/luka-dev/mib2q-carplay-rgi) | CarPlay RGI、仪表路线引导、Java HMI、电话页和 MMI 输入桥接等核心上游实现。 |
+| **Allemon** | [mib2-carplay-rgi-altscreen](https://github.com/Allemon/mib2-carplay-rgi-altscreen) | CarPlay RGI 转向箭头渲染器及仪表路线引导渲染的重要基础。 |
+| **OneB1t** | [VcMOSTRenderMqb](https://github.com/OneB1t/VcMOSTRenderMqb) | MQB Virtual Cockpit / MOST 自定义渲染研究的重要基础。 |
+| **fifthBro** | [mh2p-cluster](https://github.com/fifthBro/mh2p-cluster) | QNX HMI 捕获、GPU crop、zoom 和 pan 等实现思路的重要参考。 |
+| **jilleb（Chillout）** | [mib2-toolbox](https://github.com/jilleb/mib2-toolbox) | MIB2 High Toolbox、Green Engineering Menu、SWDL 部署框架及本项目菜单与安装体系的基础。 |
 
-相关许可证和第三方声明见 [LICENSE](LICENSE) 及各运行目录中的许可文件。
+同时感谢以下第三方组件和资料的上游作者：
+
+- **Sean Barrett**：`stb_image` 图像解码组件。
+- **Unicode, Inc.**：Unicode 数据及相关许可资料。
+- 上述仓库中所有未逐一列名，但参与研究、测试、逆向分析、文档和问题反馈的贡献者。
+
+需要特别说明：
+
+- 本仓库中的原创整合、定制菜单、安装编排、恢复和诊断逻辑由本项目维护。
+- 上游代码、二进制、资源和文档仍归各自作者所有，并继续遵循其原始许可证与版权声明。
+- 本项目不会重新授权任何第三方组件；引用、修改和再分发时请同时遵守各上游仓库的许可证。
+
+相关许可证和第三方声明见 [LICENSE](LICENSE)、
+[Toolbox/carplay_alt_screen/NOTICE.md](Toolbox/carplay_alt_screen/NOTICE.md)
+以及各运行目录中的许可文件。
 
