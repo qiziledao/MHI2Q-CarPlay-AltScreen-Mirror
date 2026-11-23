@@ -90,12 +90,12 @@ public final class CarPlayConfigUi {
         "切换会停止当前仪表显示；完整重启后生效。",
 
         "手机转向卡片",
-        "显示或隐藏 CarPlay 手机转向卡片；修改后重新连接 CarPlay。",
+        "显示或隐藏 CarPlay 手机转向卡片；当前会话直接生效，不重启第二屏。",
         "卡片位置",
         "左",
         "右",
         "上",
-        "选择手机转向卡片位置；修改后重新连接 CarPlay。",
+        "选择手机转向卡片位置；当前会话直接生效，不重启第二屏。",
 
         "第二屏分辨率",
         "1440x455（默认）",
@@ -110,7 +110,7 @@ public final class CarPlayConfigUi {
         "60 FPS",
         "20 FPS",
         "15 FPS",
-        "仪表第二屏目标帧率；修改后自动应用，无需重启整车。",
+        "仪表第二屏目标帧率；保存后重新连接 CarPlay 生效，不重启第二屏。",
 
         "仪表屏物理尺寸",
         "200x75 mm（默认）",
@@ -133,7 +133,7 @@ public final class CarPlayConfigUi {
         "显示或隐藏原车转向距离黑框；修改后自动应用，无需重启整车。",
         "方向盘语音键短按 Siri",
         "CarPlay 时短按语音键打开或关闭 Siri；修改后需要 HMI 重启。",
-        "FPS/RGI 自动应用；卡片/分辨率需重连；Siri/模式需 HMI 重启",
+        "RGI 仅重载叠加层；卡片直接生效；FPS/分辨率需重连；Siri 需 HMI 重启",
         "设置已保存并自动应用。",
         "设置已保存并应用；请重新连接一次 CarPlay。",
         "设置已保存；需要 HMI/车机重启后生效。",
@@ -520,6 +520,16 @@ public final class CarPlayConfigUi {
             }
         } else if (isManifestSetting(index)) {
             ok = run(manifestCommand(index, value));
+            if (ok && VALUES[IDX_MODE] == 0) {
+                if (run(new String[]{
+                    "/bin/sh", APPLY_HELPER, String.valueOf(index)
+                })) {
+                    statusText = TEXT_BASE + 45;
+                } else {
+                    statusText = TEXT_BASE + 48;
+                    log("manifest setting saved but RGI reload failed");
+                }
+            }
         } else {
             String[] pair = setting(index, value);
             ok = run(new String[]{
@@ -528,7 +538,9 @@ public final class CarPlayConfigUi {
             if (ok && index != IDX_SIRI) {
                 if (VALUES[IDX_MODE] == 1) {
                     statusText = TEXT_BASE + 49;
-                } else if (run(new String[]{"/bin/sh", APPLY_HELPER})) {
+                } else if (run(new String[]{
+                    "/bin/sh", APPLY_HELPER, String.valueOf(index)
+                })) {
                     statusText = isCarPlayReconnectSetting(index)
                         ? TEXT_BASE + 46 : TEXT_BASE + 45;
                 } else {
@@ -551,8 +563,8 @@ public final class CarPlayConfigUi {
     }
 
     private static boolean isCarPlayReconnectSetting(int index) {
-        return index == IDX_CARD || index == IDX_CARD_POS
-            || index == IDX_RESOLUTION || index == IDX_PHYSICAL;
+        return index == IDX_RESOLUTION || index == IDX_FPS
+            || index == IDX_PHYSICAL;
     }
 
     private static boolean isManifestSetting(int index) {

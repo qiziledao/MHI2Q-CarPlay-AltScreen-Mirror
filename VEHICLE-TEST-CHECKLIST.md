@@ -66,13 +66,13 @@ RESULT: SUCCESS
 - 第二屏动画选择：Cupra SQ5 / 原厂
 - Siri 短按
 
-## 第四步：FPS 自动热应用
+## 第四步：FPS 设置不重启第二屏
 
 1. 在原生菜单把帧率从 30 改为 60。
-2. 不要进入绿色菜单。
-3. 等待第二屏自动重新出现。
-4. 确认车机没有完整重启。
-5. 菜单底部应提示设置已保存并自动应用。
+2. 确认第二屏当前画面没有被主动停止。
+3. 重新连接一次 CarPlay。
+4. 确认车机和第二屏运行时没有被菜单主动重启。
+5. 菜单底部应提示设置已保存并需要重新连接 CarPlay。
 
 状态文件可检查：
 
@@ -83,14 +83,17 @@ MMI-Cockpit-Carplay/logs/v6/hotapply_<时间>/
 其中应包含：
 
 ```text
-FPS/display state : APPLIED
+FPS/display state : SAVED
+second_screen_restarted=NO
+carplay_reconnect_required=YES
 reboot_required=NO
 RESULT: SUCCESS
 ```
 
-## 第五步：RGI 自动热应用
+## 第五步：RGI 叠加层热重载
 
-修改 RGI 开关或透明度，确认第二屏 runtime 自动恢复，不需要完整重启车机。
+修改 RGI 开关、透明度、自定义包或卡片外观，确认只有 RGI 叠加层重新加载；
+CarPlay 第二屏画面不停止，也不需要完整重启车机。
 
 ## 第六步：自定义 RGI 包
 
@@ -103,10 +106,20 @@ RESULT: SUCCESS
 
 如果自定义包是格式 1，MMI 只控制自动/关闭；格式 1 的外观仍由包内图片决定。
 
-## 第七步：卡片和分辨率
+## 第七步：卡片、分辨率和物理尺寸
 
-修改卡片位置、分辨率或物理尺寸后，原生菜单应提示重新连接 CarPlay。
-拔出并重新连接 iPhone 一次即可，不需要完整重启车机。
+修改手机转向卡片显示/隐藏或位置时，应直接在当前 CarPlay 会话内生效，不重连
+CarPlay，也不重启第二屏。日志应包含：
+
+```text
+second_screen_restarted=NO
+carplay_reconnect_required=NO
+PHASE=PHONE_CARD_LAYOUT_TARGET
+PHASE=PHONE_CARD_UI_REFRESH
+```
+
+修改分辨率或物理尺寸后，原生菜单应提示重新连接 CarPlay。拔出并重新连接 iPhone
+一次即可，不需要完整重启车机。
 
 ## 第八步：模式热切换
 

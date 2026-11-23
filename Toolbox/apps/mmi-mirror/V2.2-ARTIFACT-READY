@@ -1,8 +1,8 @@
 ArtifactVersion=V2.2-V6.5WheelZoom
 CandidatePhase=V6.5_WHEEL_ZOOM_VEHICLE_PENDING
 UnifiedJarPath=Toolbox/apps/mmi-mirror/carplay_hook-unified.jar
-UnifiedJarSize=208551
-UnifiedJarSHA256=65FECBDD77F6B1A2C18C1B370AA2D5E57B13846A39B8E663E8A9A781108D6422
+UnifiedJarSize=208770
+UnifiedJarSHA256=25ECE6990A71018160C74985344A9CBED2698A5EE3A854D2A78831013394717E
 MMIMenuPatch=V6_CONFIG_UI_V4_STARTUP_LOGO
 MMIMenuPatchSource=Toolbox/carplay_alt_screen/hmi/config-ui/src/com/luka/carplay/connectivity/CarPlayConfigUi.java
 WheelZoomBridge=INJECTED

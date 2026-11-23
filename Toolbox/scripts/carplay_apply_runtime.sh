@@ -34,6 +34,10 @@ APPLY_TMP=$APPLY_PREFIX/tmp
 STOP_GUARD=$APPLY_TMP/altscreen_mirror.stop.requested
 SUPERVISOR_PID=$APPLY_TMP/altscreen_stream_supervisor.pid
 APPLY_WAIT_SECONDS=${CARPLAY_APPLY_WAIT_SECONDS:-15}
+CHANGED_INDEX=${1:-}
+case "$CHANGED_INDEX" in
+    ''|*[!0-9]*) CHANGED_INDEX="" ;;
+esac
 case "$APPLY_WAIT_SECONDS" in
     ''|*[!0-9]*) APPLY_WAIT_SECONDS=15 ;;
 esac
@@ -120,6 +124,43 @@ v6_say "  resolution    ${old_resolution:-?} -> ${new_resolution:-?}"
 v6_say "  physical_size ${old_physical:-?} -> ${new_physical:-?}"
 v6_say "  card          ${old_card_enable:-?}/${old_card_position:-?} -> ${new_card_enable:-?}/${new_card_position:-?}"
 v6_say "  siri          ${old_siri_value:-?} -> ${new_siri_value:-?}"
+
+if [ -n "$CHANGED_INDEX" ]; then
+    rgi_reload=0
+    case "$CHANGED_INDEX" in
+        6|7|8|10|11|12|13|14|15|16|17) rgi_reload=1 ;;
+    esac
+    [ "$old_rgi" != "$new_rgi" ] && rgi_reload=1
+
+    if [ "$rgi_reload" = 1 ]; then
+        v6_say "2/2 Reload RGI renderer only"
+        if ! v6_run reload_rgi /bin/sh "$V6_VOLUME/Toolbox/scripts/carplay_rgi_hot_reload.sh"; then
+            V6_REBOOT_OVERRIDE=NO
+            v6_result FAILED "RGI settings were saved, but the RGI renderer could not be reloaded. The second screen was not stopped."
+            exit 1
+        fi
+    else
+        v6_say "2/2 No display runner restart required"
+    fi
+
+    reconnect_needed=0
+    [ "$old_resolution" != "$new_resolution" ] && reconnect_needed=1
+    [ "$old_physical" != "$new_physical" ] && reconnect_needed=1
+    [ "$old_fps" != "$new_fps" ] && reconnect_needed=1
+
+    v6_say "Second screen runner restarted: NO"
+    v6_say "RGI renderer reloaded: $([ "$rgi_reload" = 1 ] && echo YES || echo NO)"
+    if [ "$reconnect_needed" = 1 ]; then
+        v6_say "Reconnect CarPlay once to apply resolution/physical-size/FPS changes."
+    fi
+    v6_summary hot_apply_scope "state,rgi-renderer"
+    v6_summary second_screen_restarted NO
+    v6_summary carplay_reconnect_required "$([ "$reconnect_needed" = 1 ] && echo YES || echo NO)"
+    v6_summary hmi_restart_required NO
+    V6_REBOOT_OVERRIDE=NO
+    v6_result SUCCESS "Settings applied without restarting the second screen. Card changes apply in the current session; reconnect CarPlay for resolution, physical size or FPS changes."
+    exit 0
+fi
 
 v6_say "2/4 Stop current direct-display runtime"
 if ! v6_run stop_display /bin/sh "$MIRROR_RUNTIME/stop_vehicle.sh"; then

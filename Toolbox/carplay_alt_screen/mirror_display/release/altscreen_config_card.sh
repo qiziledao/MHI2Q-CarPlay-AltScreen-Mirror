@@ -7,9 +7,12 @@
 #   enable    on | off              iPhone draws its own maneuver card in the
 #                                   second-screen map (default on)
 #   position  left | right | top    (default left; an unknown value means left)
-# Reader: the hook (secure/alt_config.c), once per dio_manager.  Only the FULL
-# view of a B9/Q7 layout has room for the card, and the hook widens that view's
-# safe area when the card is on (300..1140 instead of 370..1070).
+# Readers:
+#   - state/card.conf is the consolidated V6 state;
+#   - state/card.enabled and state/cluster-card-layout.txt are the proven
+#     legacy files polled by the native private111 monitor every 100 ms.
+# Writing both lets the current CarPlay session re-send showUI and switch the
+# card without a reconnect or second-screen restart.
 #
 # The card is the user's choice alone: it is never switched by the RGI mode,
 # whatever RGI draws (user decision 2026-11-02).
@@ -34,6 +37,17 @@ cfg_module_card() {
   cfg_state_put enable "$card_en"
   cfg_state_put position "$card_pos"
   cfg_state_commit ok || return 1
+  if [ "$card_en" = on ]; then
+    cfg_marker "$STATE_DIR/card.enabled" 1 || return 1
+  else
+    cfg_marker "$STATE_DIR/card.enabled" 0 || return 1
+  fi
+  card_layout="$STATE_DIR/cluster-card-layout.txt"
+  if [ ! -f "$card_layout" ] || [ "$(cat "$card_layout" 2>/dev/null)" != "$card_pos" ]; then
+    cfg_need_rw || return 1
+    printf '%s\n' "$card_pos" > "$card_layout.new" || return 1
+    mv "$card_layout.new" "$card_layout" || return 1
+  fi
   echo "CONFIG_CARD result=ok enable=$card_en position=$card_pos alias=${card_alias#,} bad=${card_bad#,}"
 }
 
@@ -42,4 +56,8 @@ cfg_defaults_card() {
   cfg_state_put enable on
   cfg_state_put position left
   cfg_state_commit fallback
+  cfg_marker "$STATE_DIR/card.enabled" 1
+  cfg_need_rw || return 1
+  printf 'left\n' > "$STATE_DIR/cluster-card-layout.txt.new" || return 1
+  mv "$STATE_DIR/cluster-card-layout.txt.new" "$STATE_DIR/cluster-card-layout.txt"
 }

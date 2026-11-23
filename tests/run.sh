@@ -102,6 +102,8 @@ prepare_apply_case() {
     output="$case_dir/output.txt"
     mkdir -p "$sd/Toolbox/scripts" "$runtime" "$state" "$(dirname "$mode_file")" "$tmp"
     cp "$COMMON" "$sd/Toolbox/scripts/carplay_v6_common.sh"
+    cp "$PACKAGE/Toolbox/scripts/carplay_rgi_hot_reload.sh" \
+        "$sd/Toolbox/scripts/carplay_rgi_hot_reload.sh"
     printf 'alt\n' > "$mode_file"
 
     cat > "$runtime/altscreen_config.sh" <<'MOCK'
@@ -566,6 +568,92 @@ else
     bad "expected RGI live apply only"
 fi
 
+begin_case "Named RGI setting reloads only the RGI overlay"
+prepare_apply_case
+write_states "$next" 30 1440x455 200x75 on left off 1.0 1 off
+printf 'module=rgi\nversion=1\nsource=test\nmode=off\nresult=ok\neof=1\n' > "$state/rgi.conf"
+printf 'module=rgi\nversion=1\nsource=test\nmode=builtin\nopacity=0.800\nresult=ok\neof=1\n' > "$next/rgi.conf"
+cat > "$runtime/rgi_supervisor.sh" <<'MOCK'
+#!/bin/sh
+printf '%s\n' "$$" > "$CARPLAY_APPLY_PREFIX/tmp/altscreen_rgi_supervisor.pid"
+trap 'rm -f "$CARPLAY_APPLY_PREFIX/tmp/altscreen_rgi_supervisor.pid"' 0 1 2 15
+while :; do sleep 1; done
+MOCK
+chmod +x "$runtime/rgi_supervisor.sh"
+: > "$output"
+V6_VOLUME="$sd" V6_LOG_ROOT="$sd/logs" CARPLAY_APPLY_PREFIX="$prefix" \
+TEST_STATE="$state" TEST_NEXT_DIR="$next" \
+    /bin/sh "$APPLY" 6 > "$output" 2>&1
+rgi_hot_rc=$?
+rgi_pid=$(cat "$tmp/altscreen_rgi_supervisor.pid" 2>/dev/null || true)
+case "$rgi_pid" in ''|*[!0-9]*) ;; *) kill -TERM "$rgi_pid" 2>/dev/null || true ;; esac
+if [ "$rgi_hot_rc" -eq 0 ] &&
+   assert_contains "$output" "Second screen runner restarted: NO" &&
+   assert_contains "$output" "RGI renderer reloaded: YES" &&
+   assert_contains "$output" "second_screen_restarted=NO" &&
+   assert_not_contains "$output" "Stop current direct-display runtime" &&
+   [ ! -f "$tmp/altscreen_mirror.stop.requested" ]; then
+    ok
+else
+    bad "named RGI apply restarted the second screen or failed"
+fi
+
+begin_case "Named FPS setting avoids second-screen restart"
+prepare_apply_case
+write_states "$state" 30 1440x455 200x75 on left on 1.0 1 off
+write_states "$next" 60 1440x455 200x75 on left on 1.0 1 off
+: > "$output"
+V6_VOLUME="$sd" V6_LOG_ROOT="$sd/logs" CARPLAY_APPLY_PREFIX="$prefix" \
+TEST_STATE="$state" TEST_NEXT_DIR="$next" \
+    /bin/sh "$APPLY" 4 > "$output" 2>&1
+fps_named_rc=$?
+if [ "$fps_named_rc" -eq 0 ] &&
+   assert_contains "$output" "Second screen runner restarted: NO" &&
+   assert_contains "$output" "carplay_reconnect_required=YES" &&
+   assert_not_contains "$output" "Stop current direct-display runtime" &&
+   assert_contains "$PACKAGE/Toolbox/carplay_alt_screen/hmi/config-ui/src/com/luka/carplay/connectivity/CarPlayConfigUi.java" "String.valueOf(index)"; then
+    ok
+else
+    bad "named FPS apply restarted the second screen or omitted reconnect"
+fi
+
+begin_case "Named card setting applies in the current CarPlay session"
+prepare_apply_case
+write_states "$state" 30 1440x455 200x75 on left on 1.0 1 off
+write_states "$next" 30 1440x455 200x75 off right on 1.0 1 off
+: > "$output"
+V6_VOLUME="$sd" V6_LOG_ROOT="$sd/logs" CARPLAY_APPLY_PREFIX="$prefix" \
+TEST_STATE="$state" TEST_NEXT_DIR="$next" \
+    /bin/sh "$APPLY" 2 > "$output" 2>&1
+card_named_rc=$?
+if [ "$card_named_rc" -eq 0 ] &&
+   assert_contains "$output" "Second screen runner restarted: NO" &&
+   assert_contains "$output" "carplay_reconnect_required=NO" &&
+   assert_not_contains "$output" "Stop current direct-display runtime"; then
+    ok
+else
+    bad "named card apply restarted the second screen or required reconnect"
+fi
+
+begin_case "Card state syncs native same-session files"
+card_root="$case_dir/card-runtime"
+card_tmp="$case_dir/card-tmp"
+mkdir -p "$card_root/state" "$card_tmp"
+printf '%s\n' '[card]' 'enable = false' 'position = right' > "$card_root/config.ini"
+ALT111_RUNTIME_DIR="$card_root" ALT111_MIRROR_TMP_ROOT="$card_tmp" \
+    /bin/sh "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/altscreen_config.sh" resolve \
+    > "$case_dir/card-resolve.txt" 2>&1
+card_resolve_rc=$?
+if [ "$card_resolve_rc" -eq 0 ] &&
+   [ ! -e "$card_root/state/card.enabled" ] &&
+   [ "$(cat "$card_root/state/cluster-card-layout.txt" 2>/dev/null)" = right ] &&
+   assert_contains "$card_root/state/card.conf" "enable=off" &&
+   assert_contains "$card_root/state/card.conf" "position=right"; then
+    ok
+else
+    bad "native card state files were not synchronized for same-session apply"
+fi
+
 begin_case "Card-position change requires CarPlay reconnect only"
 prepare_apply_case
 write_states "$next" 30 1440x455 200x75 on right off 1.0 1 off
@@ -616,6 +704,19 @@ if assert_contains "$case_dir/hmi-javap.txt" "/carplay_apply_runtime.sh" &&
     ok
 else
     bad "built HMI class is missing auto-apply, RGI or startup-logo controls"
+fi
+
+begin_case "Native CarPlay menu places card controls directly below mode"
+ui_source="$PACKAGE/Toolbox/carplay_alt_screen/hmi/config-ui/src/com/luka/carplay/connectivity/CarPlayConfigUi.java"
+mode_line=$(grep -n 'addWithPosition(modeItem' "$ui_source" | head -1 | cut -d: -f1)
+card_line=$(grep -n 'addWithPosition(cardItem' "$ui_source" | head -1 | cut -d: -f1)
+card_pos_line=$(grep -n 'addWithPosition(cardPosItem' "$ui_source" | head -1 | cut -d: -f1)
+if [ -n "$mode_line" ] && [ -n "$card_line" ] && [ -n "$card_pos_line" ] &&
+   [ "$mode_line" -lt "$card_line" ] &&
+   [ "$card_line" -lt "$card_pos_line" ]; then
+    ok
+else
+    bad "native menu order is not mode -> card -> card position"
 fi
 
 begin_case "Uninstall needs two presses before restoring factory"
