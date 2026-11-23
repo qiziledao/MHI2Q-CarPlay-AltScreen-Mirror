@@ -70,7 +70,11 @@ for f in \
     /tmp/mmi-mirror-autostart.status \
     /tmp/mmi-mirror-hmi.state \
     /tmp/mmi-mirror-active \
-    /tmp/mmi-mirror-basevideo.ready; do
+    /tmp/mmi-mirror-basevideo.ready \
+    /tmp/carplay-hot-alt-start.log \
+    /tmp/carplay-hot-alt-stop.log \
+    /tmp/carplay-hot-mirror-start.log \
+    /tmp/carplay-hot-alias.log; do
     v6_copy_optional "$f" "runtime/${f##*/}" || true
 done
 v6_copy_optional /tmp/carplay-v6-menu.state runtime/carplay-v6-menu.state || true

@@ -177,7 +177,9 @@ run_apply_case() {
 
 begin_case "Syntax: hot-apply and green-menu scripts"
 if sh -n "$APPLY" && sh -n "$CFG_UI" && sh -n "$RGI_MENU" && sh -n "$BOOT_UI" &&
-   sh -n "$PACKAGE/Toolbox/scripts/carplay_mode.sh"; then
+   sh -n "$PACKAGE/Toolbox/scripts/carplay_mode.sh" &&
+   sh -n "$PACKAGE/Toolbox/scripts/carplay_hot_mode.sh" &&
+   sh -n "$PACKAGE/Toolbox/carplay_alt_screen/hmi/wheel-zoom/build_mirror_wheel_zoom.sh"; then
     ok
 else
     bad "shell syntax error"
@@ -199,12 +201,12 @@ fi
 
 begin_case "Software-update metainfo preserves the vehicle-tested layout"
 update_meta="$PACKAGE/metainfo2.txt"
-if grep -q '^release = "MQB Coding Toolbox V6\.5\.5 SecondScreenLogo"' "$update_meta" &&
+if grep -q '^release = "MQB Coding Toolbox V6\.5\.6 HotSwitch WheelZoom"' "$update_meta" &&
    grep -q '^skipSaveTrainName = "true"' "$update_meta" &&
    grep -q '^FinalScript = "./Toolbox/final/finalScript.sh"' "$update_meta" &&
    grep -q '^\[Toolbox\\final\\Dir\]' "$update_meta" &&
    grep -q '^CheckSumSize = "524288"' "$update_meta" &&
-   grep -q 'Version = "6505"' "$update_meta"; then
+   grep -q 'Version = "6506"' "$update_meta"; then
     ok
 else
     bad "metainfo descriptor layout or version is invalid"
@@ -241,6 +243,23 @@ if [ "$(grep -c '^MMI_.*_SCALE=0\.94$' "$mirror_cfg")" = 4 ] &&
     ok
 else
     bad "MMI Mirror max/left geometry defaults are incorrect"
+fi
+
+begin_case "MMI Mirror unified JAR exposes CarPlay wheel zoom"
+mirror_jar="$PACKAGE/Toolbox/apps/mmi-mirror/carplay_hook-unified.jar"
+mirror_sums="$PACKAGE/Toolbox/apps/mmi-mirror/V2.2-SHA256SUMS"
+mirror_sha=$(shasum -a 256 "$mirror_jar" | awk '{print $1}')
+if jar tf "$mirror_jar" | grep -q '^com/luka/carplay/cluster/WheelZoomBridge.class$' &&
+   javap -classpath "$mirror_jar" -p -c \
+       de.audi.tghu.navi.app.cluster.ClusterService |
+       grep -q 'WheelZoomBridge.onMagnificationChanged:(I)V' &&
+   javap -classpath "$mirror_jar" -p -c \
+       com.luka.carplay.cluster.ClusterStateController |
+       grep -q 'WheelZoomBridge.reset:()V' &&
+   grep -q "^$mirror_sha  carplay_hook-unified.jar$" "$mirror_sums"; then
+    ok
+else
+    bad "MMI Mirror wheel-zoom callback or artifact hash is missing"
 fi
 
 begin_case "Second-screen startup selector swaps stock/Cupra SQ5/off variants"
@@ -300,6 +319,74 @@ if assert_contains "$mode_manager" "APP_MOUNT_RW=FAIL path=/mnt/app" &&
     ok
 else
     bad "mode snapshot mount verification is incomplete"
+fi
+
+begin_case "Seamless mode switch starts renderers without replacing the JAR"
+hot_root="$case_dir/hot"
+hot_tmp="$hot_root/tmp"
+hot_alt="$hot_root/mnt/app/root/carplay-altscreen"
+hot_mirror="$hot_root/mnt/app/root/mmi-mirror"
+hot_store="$hot_root/mnt/app/root/carplay-mode"
+mkdir -p "$hot_tmp" "$hot_alt/bin/mirror" "$hot_mirror/scripts" "$hot_store"
+printf 'alt\n' > "$hot_store/selected"
+printf 'not-a-real-live-jar\n' > "$hot_root/mnt/app/live.jar"
+live_jar_before=$(cksum < "$hot_root/mnt/app/live.jar")
+
+cat > "$hot_alt/bin/mirror/stream_supervisor.sh" <<'MOCK'
+#!/bin/sh
+printf 'ALT_START\n'
+: > "$CARPLAY_HOT_MODE_TMP/mmi-altscreen-active"
+: > "$CARPLAY_HOT_MODE_TMP/mmi-altscreen-basevideo.ready"
+trap 'rm -f "$CARPLAY_HOT_MODE_TMP/mmi-altscreen-active" "$CARPLAY_HOT_MODE_TMP/mmi-altscreen-basevideo.ready"' 0 1 2 15
+while :; do sleep 1; done
+MOCK
+cat > "$hot_alt/bin/mirror/stop_vehicle.sh" <<'MOCK'
+#!/bin/sh
+rm -f "$CARPLAY_HOT_MODE_TMP/mmi-altscreen-active" "$CARPLAY_HOT_MODE_TMP/mmi-altscreen-basevideo.ready"
+MOCK
+cat > "$hot_mirror/scripts/start_mmi_mirror.sh" <<'MOCK'
+#!/bin/sh
+printf 'MIRROR_START\n'
+: > "$CARPLAY_HOT_MODE_TMP/mmi-mirror-active"
+: > "$CARPLAY_HOT_MODE_TMP/mmi-mirror-basevideo.ready"
+trap 'rm -f "$CARPLAY_HOT_MODE_TMP/mmi-mirror-active" "$CARPLAY_HOT_MODE_TMP/mmi-mirror-basevideo.ready"' 0 1 2 15
+while :; do sleep 1; done
+MOCK
+chmod +x "$hot_alt/bin/mirror/stream_supervisor.sh" \
+    "$hot_alt/bin/mirror/stop_vehicle.sh" \
+    "$hot_mirror/scripts/start_mmi_mirror.sh"
+
+run_hot_switch() (
+    CARPLAY_HOT_MODE_TESTING=1 \
+    CARPLAY_HOT_MODE_ROOT="$hot_root" \
+    CARPLAY_HOT_MODE_TMP="$hot_tmp" \
+    CARPLAY_HOT_MODE_RUNTIME_DIR="$hot_tmp/runtime" \
+    CARPLAY_HOT_MODE_STORE="$hot_store" \
+        /bin/sh "$PACKAGE/Toolbox/scripts/carplay_hot_mode.sh" switch "$1"
+)
+
+run_hot_switch mirror > "$case_dir/hot-mirror.txt" 2>&1
+mirror_rc=$?
+mirror_alias=$([ -f "$hot_tmp/mmi-altscreen-active" ] &&
+               [ -f "$hot_tmp/mmi-altscreen-basevideo.ready" ] && echo YES || echo NO)
+run_hot_switch alt > "$case_dir/hot-alt.txt" 2>&1
+alt_rc=$?
+live_jar_after=$(cksum < "$hot_root/mnt/app/live.jar")
+alt_pid=$(cat "$hot_tmp/carplay-hot-alt.pid" 2>/dev/null || true)
+case "$alt_pid" in ''|*[!0-9]*) ;; *) kill -TERM "$alt_pid" 2>/dev/null || true ;; esac
+
+if [ "$mirror_rc" -eq 0 ] && [ "$alt_rc" -eq 0 ] &&
+   [ "$mirror_alias" = YES ] &&
+   [ "$(cat "$hot_store/selected")" = alt ] &&
+   [ "$live_jar_before" = "$live_jar_after" ] &&
+   assert_contains "$PACKAGE/Toolbox/scripts/carplay_mode.sh" "HOT_MODE_ENABLED" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "could not enable seamless mode switching" &&
+   assert_contains "$case_dir/hot-mirror.txt" "HOT_SWITCH=PASS" &&
+   assert_contains "$case_dir/hot-mirror.txt" "jar_replaced=NO" &&
+   assert_contains "$case_dir/hot-alt.txt" "HOT_SWITCH=PASS"; then
+    ok
+else
+    bad "seamless renderer switch or JAR-preservation check failed"
 fi
 
 begin_case "Startup-logo variants preserve all bytes outside .altlogo"

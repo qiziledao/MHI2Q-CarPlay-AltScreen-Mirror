@@ -290,6 +290,14 @@ case "$CPV6_ACTION" in
     apply)
         CPV6_MODE=${2:-}
         case "$CPV6_MODE" in alt|mirror) ;; *) cpv6_usage >&2; exit 2 ;; esac
+        CPV6_HOT_MODE=$CPV6_VOLUME/Toolbox/scripts/carplay_hot_mode.sh
+        if [ -s "$CPV6_HOT_MODE" ] && [ -f "$CPV6_STORE/HOT_MODE_ENABLED" ]; then
+            exec env \
+                CARPLAY_HOT_MODE_TESTING="$CPV6_TESTING" \
+                CARPLAY_HOT_MODE_ROOT="$CPV6_ROOT" \
+                CARPLAY_HOT_MODE_STORE="$CPV6_STORE" \
+                /bin/sh "$CPV6_HOT_MODE" switch "$CPV6_MODE"
+        fi
         cpv6_validate_mode "$CPV6_MODE" || {
             echo "FAILED: mode snapshot is missing or damaged: $CPV6_MODE"
             echo "Run INSTALL both modes again before switching."

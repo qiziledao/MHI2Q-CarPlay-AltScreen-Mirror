@@ -108,12 +108,28 @@ RESULT: SUCCESS
 修改卡片位置、分辨率或物理尺寸后，原生菜单应提示重新连接 CarPlay。
 拔出并重新连接 iPhone 一次即可，不需要完整重启车机。
 
-## 第八步：需要 HMI 重启的项目
+## 第八步：模式热切换
+
+在 CarPlay 已连接、导航运行时，连续在 MMI 原生菜单切换：
+
+```text
+CarPlay 直显 -> MMI Mirror -> CarPlay 直显
+```
+
+确认：
+
+- 中控主界面不重启。
+- CarPlay 连接不断开。
+- 第二屏在切换期间不会长时间黑屏。
+- `carplay_hot_mode.sh` 日志显示 `jar_replaced=NO` 和 `reboot_required=NO`。
+- Mirror 模式下只显示 MMI 镜像，不出现 RGI 转向卡片。
+- 切换失败时自动回到此前模式。
+
+以下项目仍需要 HMI/车机重启：
 
 以下项目仍属于 HMI 或模式所有权，修改后需要 HMI/车机重启：
 
 - Siri 短按
-- CarPlay 直显 / MMI Mirror 切换
 
 先保持 CarPlay 直显作为默认模式，最后再测试 MMI Mirror。
 
@@ -127,7 +143,23 @@ RESULT: SUCCESS
 - 若画面超出可见区，先记录 MMI Mirror 日志，再只调整
   `Toolbox/apps/mmi-mirror/config.local` 的 sport-small offset。
 
-当前版本不宣称支持 MMI Mirror 方向盘滚轮缩放。
+方向盘滚轮测试：
+
+1. 保持 MMI Mirror 模式并启动一条 CarPlay 导航路线。
+2. 分别向上、向下滚动方向盘右侧滚轮。
+3. 确认 MMI Mirror 内的 CarPlay 地图缩放方向和步数正确。
+4. 快速连续滚动并反向滚动，确认不会过冲、卡死或在一次操作后继续漂移。
+5. 断开并重新连接 CarPlay，确认上一次会话的滚轮输入不会在下一会话重放。
+
+日志应包含：
+
+```text
+WHEEL_CALLBACK_RAW
+WHEEL_ZOOM_INPUT
+PHASE=WHEEL_ZOOM_QUEUE
+PHASE=WHEEL_ZOOM_PACED_SEND
+PHASE=CLUSTER_ZOOM_SUBMIT
+```
 
 ## 第十步：第二屏开机动画
 

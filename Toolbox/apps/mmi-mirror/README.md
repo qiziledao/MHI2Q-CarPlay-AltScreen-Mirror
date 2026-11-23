@@ -1,6 +1,6 @@
 # MMI Mirror V2.2 / JAVA80 - Toolbox payload
 
-本目录是 V2.2 final-cleanup 的 SD 卡安装源。最终架构固定为：Java `ClusterStateController` 是 terminal1 / ctx80 的唯一 context writer；Native MMI 与 Native RGI 只负责像素输出。当前 payload 状态为 **ARTIFACT VERIFIED / VEHICLE PENDING**。
+本目录是 V2.2 final-cleanup 的 SD 卡安装源。最终架构固定为：Java `ClusterStateController` 是 terminal1 / ctx80 的唯一 context writer；Native MMI 与 Native RGI 只负责像素输出。当前 payload 状态为 **WHEEL-ZOOM ARTIFACT VERIFIED / VEHICLE PENDING**。
 
 ## 1. Final ownership contract
 
@@ -64,11 +64,14 @@ Size:   254715 bytes
 SHA256: 987CAB99FB79B5A45C7A63521805429022790031F98E4305B38233E87E8B3638
 
 carplay_hook-unified.jar
-Size:   203793 bytes
-SHA256: 13546FB37A19FB7CCFE3850A3DB8CB9B440BA9E99397F7FBF684F2C2F16945E7
+Size:   208551 bytes
+SHA256: 65FECBDD77F6B1A2C18C1B370AA2D5E57B13846A39B8E663E8A9A781108D6422
 V6 patch: MMI native config menu with automatic runtime apply, RGI pack controls
          and second-screen startup-logo controls
          (V6_CONFIG_UI_V4_STARTUP_LOGO)
+Wheel zoom: ClusterService.onMagnificationChanged -> WheelZoomBridge
+            -> /tmp/mmi-mirror-wheel-zoom.events -> native
+            changeMapZoomLevel (one signed step record per callback)
 Git blob: 3111df813e0b0ac0a1378ded83b3e7e04301052c
 Build:  2026-09-08-354f00b-v2.2
 Build source: 354f00bf5710e70f3abfe8c2afffbcff4b462ec5
@@ -78,7 +81,7 @@ Size:   113681 bytes
 SHA256: 0EF8A2A70E0AA02F595598960F35D82257F7367EB99ACF37566327038C5A9CD8
 ```
 
-`V2.2-SHA256SUMS` 固定以上三件套。CI 同时检查 exact size/hash、JAR class contract、BAPBridge JAVA80 seam、geometry backport seam、Native no-dmdt contract，因此候选 artifact 在实车验证前不应再次重新编译或替换。
+`V2.2-SHA256SUMS` 固定以上三件套。CI 同时检查 exact size/hash、JAR class contract、BAPBridge JAVA80 seam、geometry backport seam、Native no-dmdt contract，以及 MMI Mirror wheel-zoom callback、lifecycle reset 和 `OEM_STEPS_V1` 事件格式。实车验证前不应再次重新编译或替换。
 
 ## 4. Stable RGI recovery source
 

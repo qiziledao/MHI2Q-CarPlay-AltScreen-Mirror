@@ -64,6 +64,10 @@ copy_optional "/tmp/mmi-mirror-basevideo.ready" "mmi-mirror-basevideo.ready"
 copy_optional "/tmp/mmi-mirror-autostart.log" "mmi-mirror-autostart.log"
 copy_optional "/tmp/mmi-mirror-autostart-bootstrap.log" "mmi-mirror-autostart-bootstrap.log"
 copy_optional "/tmp/mmi-mirror-autostart.status" "mmi-mirror-autostart.status"
+copy_optional "/tmp/carplay-hot-alt-start.log" "carplay-hot-alt-start.log"
+copy_optional "/tmp/carplay-hot-alt-stop.log" "carplay-hot-alt-stop.log"
+copy_optional "/tmp/carplay-hot-mirror-start.log" "carplay-hot-mirror-start.log"
+copy_optional "/tmp/carplay-hot-alias.log" "carplay-hot-alias.log"
 
 # Unified CarPlay Java / RGI logs.  Different RGI revisions use slightly
 # different logging layouts, so collect every known file opportunistically.

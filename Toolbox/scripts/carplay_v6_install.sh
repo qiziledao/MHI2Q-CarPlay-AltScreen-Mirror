@@ -180,7 +180,7 @@ cpv6_mark() {
     v6_summary phase "$V6_STEP"
     mkdir -p "$CPV6_SD" || return 1
     {
-        echo "version=6.5.5"
+        echo "version=6.5.6"
         echo "step=$1"
         echo "default_mode=$CPV6_DEFAULT_MODE"
         date
@@ -343,8 +343,10 @@ if ! v6_run apply_default /bin/sh "$CPV6_SCRIPTS/carplay_mode.sh" apply "$CPV6_D
 fi
 
 cpv6_mark complete
+: > "$CPV6_STORE/HOT_MODE_ENABLED" ||
+    cpv6_fail "could not enable seamless mode switching"
 {
-    echo "version=6.5.5"
+    echo "version=6.5.6"
     echo "installed=$(date 2>/dev/null || echo unknown)"
     echo "default_mode=$CPV6_DEFAULT_MODE"
     echo "firmware=${VERSION:-unknown}"

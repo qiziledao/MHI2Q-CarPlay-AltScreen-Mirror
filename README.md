@@ -2,7 +2,7 @@
 
 面向 **MIB2 High / MHI2Q** 车机的 CarPlay 第二屏与 MMI Mirror 集成项目。
 
-当前版本：**V6.5.5 SecondScreenLogo**
+当前版本：**V6.5.6 HotSwitch WheelZoom（实车候选）**
 
 > 本项目将 CarPlay 直显、CarPlay RGI、MMI Mirror、原生 MMI 设置菜单和恢复逻辑
 > 合并为一个安装包。安装、切换和卸载均可在车机界面完成。
@@ -28,7 +28,7 @@
 ## 功能概览
 
 - **CarPlay 直显**：在仪表第二屏显示 CarPlay、转向卡片、RGI 和 Siri 短按。
-- **MMI Mirror**：在第二屏显示 MMI 中控完整画面，可叠加 CarPlay 动态信息。
+- **MMI Mirror**：在第二屏显示 MMI 中控完整画面；Mirror 模式下不显示 RGI。
 - **MMI 原生设置**：常规设置直接在中控菜单修改，无需编辑 `config.ini`。
 - **双模式切换**：CarPlay 直显和 MMI Mirror 通过同一份持久化状态切换。
 - **RGI 自定义**：支持自定义 RGI 包、透明度、布局位置和大地图联动。
@@ -43,7 +43,8 @@
 | CarPlay 直显 | CarPlay、转向卡片、RGI | `连接管理器 > 选项 > 关于 Apple CarPlay` |
 | MMI Mirror | 完整 MMI 中控画面 | 同一 MMI 原生设置页 |
 
-两种模式不能同时运行。切换模式后需要完整重启车机才能生效。
+两种模式不能同时运行。V6.5.6 实车候选使用统一 Direct HMI 控制面，切换只替换
+renderer 和 BaseVideo 所有权，不再替换 JAR，也不要求完整重启车机。
 
 ## 安装前准备
 
@@ -75,7 +76,7 @@
 必须确认绿色菜单主标题为：
 
 ```text
-MQB CODING - MIB Toolbox v6.5.5 SecondScreenLogo
+MQB CODING - MIB Toolbox v6.5.6 HotSwitch WheelZoom
 ```
 
 > 为什么需要这一步：绿色菜单执行的是车机内部
@@ -128,7 +129,7 @@ SD 卡新包
   -> 红色菜单更新 Toolbox
   -> 新脚本进入 /mnt/app
   -> 绿色菜单执行 CarPlay 安装
-  -> 完整重启车机
+  -> 切换 renderer（无需替换 JAR）
 ```
 
 只修改 `config.ini`、RGI 资源或运行数据时，通常不需要重复部署 Toolbox。修改
@@ -161,7 +162,7 @@ SD 卡新包
 | 帧率、RGI 开关、透明度和自定义包 | 第二屏 runtime 自动重启 |
 | 卡片位置、分辨率和物理尺寸 | 重新连接一次 CarPlay |
 | Siri 短按 | HMI / 车机重启 |
-| CarPlay 直显 / MMI Mirror | 完整车机重启 |
+| CarPlay 直显 / MMI Mirror | renderer 热切换，无需重启 |
 | 第二屏开机动画 | 下一次第二屏 runtime 启动时生效 |
 
 ## 卸载与恢复原厂
@@ -222,7 +223,7 @@ MMI-Cockpit-Carplay/        运行状态、原厂备份和日志
 
 ## 已知限制
 
-- MMI Mirror 暂不支持方向盘滚轮缩放。
+- MMI Mirror 方向盘滚轮缩放和热切换已进入实车候选阶段。
 - MMI Mirror AutoStart 长时间运行可能触发黑屏，建议按需手动启动。
 - 两套模式共享显示资源，不允许同时运行。
 - 当前重点验证固件为 `MHI2Q_CN_AUG22_P1301`。
