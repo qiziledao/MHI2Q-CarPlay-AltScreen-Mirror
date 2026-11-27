@@ -1,5 +1,5 @@
 #!/bin/sh
-# V6.5 second-screen startup-logo selector.
+# V6.1 second-screen startup-logo selector.
 # Swaps only the mirror display executable; code and secure sections are
 # identical across variants. A runtime restart applies the new embedded clip.
 set -u

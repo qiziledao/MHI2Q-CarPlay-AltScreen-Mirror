@@ -71,7 +71,6 @@ public final class CarPlayConfigUi {
 
     // Model IDs in the Connectivity module. These IDs are not used by V4/V6.
     private static final int MODEL_BASE = 2500900;
-    private static final int MODEL_COUNT = 21;
     private static final int[] MODELS = new int[]{
         2500900, 2500901, 2500902, 2500903, 2500904,
         2500905, 2500906, 2500907, 2500908, 2500909,
@@ -79,6 +78,7 @@ public final class CarPlayConfigUi {
         2500915, 2500916, 2500917, 2500918, 2500919,
         2500920
     };
+    private static final int MODEL_COUNT = MODELS.length;
 
     private static final int TEXT_BASE = 2501600;
     private static final int TEXT_END = 2501649;
@@ -188,11 +188,11 @@ public final class CarPlayConfigUi {
         "Audi 四环",
         "原厂",
         "选择第二屏启动时播放的动画资源。",
-        "第二屏开机语音",
-        "关闭",
-        "SQ5 原声",
-        "自定义语音",
-        "自定义语音为 Tingting 女声：欢迎使用 CarPlay，祝您一路平安。"
+        "第二屏开机语音（当前关闭）",
+        "关闭（安全固定）",
+        "暂不可用",
+        "暂不可用",
+        "音频段参与安全测量；当前版本禁止修改，避免第二屏 Shader 解码失效。"
     };
 
     private static final int IDX_MODE = 0;
@@ -253,7 +253,7 @@ public final class CarPlayConfigUi {
 
     private static final int[] DEFAULTS = new int[]{
         0, 1, 0, 0, 0, 0, 0, 0, 1, 1,
-        0, 3, 3, 0, 0, 0, 0, 1, 1, 0
+        0, 3, 3, 0, 0, 0, 0, 1, 1, 0, 0
     };
     private static final int[] VALUES = new int[MODEL_COUNT];
     private static final ChoiceModel[] choiceModels = new ChoiceModel[MODEL_COUNT];
@@ -284,17 +284,28 @@ public final class CarPlayConfigUi {
 
     public static ConnectivityModelBank newBank() {
         mark("newBank:begin");
-        reload();
-        ConnectivityModelBank bank = new Bank();
-        mark("newBank:ok");
-        return bank;
+        try {
+            reload();
+            ConnectivityModelBank bank = new Bank();
+            mark("newBank:ok");
+            return bank;
+        } catch (Throwable t) {
+            /*
+             * The settings menu must never take the native Connectivity/Phone
+             * menus down with it. Fall back to the untouched stock bank.
+             */
+            mark("newBank:fallback=" + t);
+            log("V6 model bank fallback: " + t);
+            return new ConnectivityModelBank();
+        }
     }
 
     public static IDrawerController[] patchDrawerArray(
             IDrawerController[] drawers, IFrameworkAccess fw, int terminal) {
         framework = fw;
         mark("factoryPatch:drawers:terminal=" + terminal);
-        if (drawers != null) {
+        try {
+            if (drawers == null) return null;
             Factory helper = new Factory(fw);
             for (int i = 0; i < drawers.length; i++) {
                 if (drawers[i] instanceof DrawerController
@@ -308,6 +319,9 @@ public final class CarPlayConfigUi {
                     }
                 }
             }
+        } catch (Throwable t) {
+            mark("factoryPatch:drawers:fallback=" + t);
+            log("factory drawer fallback: " + t);
         }
         return drawers;
     }
@@ -332,11 +346,17 @@ public final class CarPlayConfigUi {
 
     public static ConnectivityScreenFactory newFactory(IFrameworkAccess fw) {
         mark("newFactory:begin");
-        framework = fw;
-        reload();
-        ConnectivityScreenFactory factory = new Factory(fw);
-        mark("newFactory:ok");
-        return factory;
+        try {
+            framework = fw;
+            reload();
+            ConnectivityScreenFactory factory = new Factory(fw);
+            mark("newFactory:ok");
+            return factory;
+        } catch (Throwable t) {
+            mark("newFactory:fallback=" + t);
+            log("V6 screen factory fallback: " + t);
+            return new ConnectivityScreenFactory(fw);
+        }
     }
 
     private static int indexOfModel(int modelId) {
@@ -347,7 +367,14 @@ public final class CarPlayConfigUi {
     }
 
     private static synchronized void reload() {
-        for (int i = 0; i < VALUES.length; i++) VALUES[i] = DEFAULTS[i];
+        for (int i = 0; i < VALUES.length; i++) {
+            /*
+             * Never index past DEFAULTS. A future model may be added before its
+             * default value; that must degrade to the safe zero value instead
+             * of taking down the complete Connectivity/Phone model bank.
+             */
+            VALUES[i] = i < DEFAULTS.length ? DEFAULTS[i] : 0;
+        }
         BufferedReader in = null;
         try {
             File f = new File(CONFIG_FILE);
@@ -749,6 +776,34 @@ public final class CarPlayConfigUi {
                 ids[origLen + i] = MODELS[i];
             }
             this.modelIDs = ids;
+        }
+
+        /*
+         * AbstractModelBank caches the stock model count in a private final
+         * field.  Growing models[] for the V6 controls does not grow that field,
+         * so the inherited getAllModelIds() allocates a too-small result array
+         * and throws ArrayIndexOutOfBoundsException once a custom model is
+         * instantiated.  Enumerate the live model array instead.
+         */
+        public int[] getAllModelIds() {
+            int count = 0;
+            for (int i = 0; i < this.models.length; i++) {
+                if (this.models[i] != null) count++;
+            }
+            int[] ids = new int[count];
+            int out = 0;
+            for (int i = 0; i < this.models.length; i++) {
+                HMIModel model = this.models[i];
+                if (model == null) continue;
+                if (model instanceof de.audi.atip.hmi.model.TerminalModelContainer) {
+                    ids[out++] =
+                        ((de.audi.atip.hmi.model.TerminalModelContainer) model)
+                            .getModelID();
+                } else {
+                    ids[out++] = model.getID();
+                }
+            }
+            return ids;
         }
 
         protected synchronized void createModel(int i) {

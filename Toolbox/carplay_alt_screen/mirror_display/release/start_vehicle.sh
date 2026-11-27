@@ -108,7 +108,7 @@ RESTART_REASON="${ALT111_MIRROR_RESTART_REASON:-}"
 STARTUP_VOICE_CONFIG=${ALT111_STARTUP_VOICE_CONFIG:-$ROOT/../../config.ini}
 STARTUP_VOICE_MARK=$TMP_ROOT/carplay-startup-voice.mark
 STARTUP_VOICE_TRIGGER=$TMP_ROOT/carplay-startup-voice.trigger
-STARTUP_VOICE_MODE=$(awk '
+REQUESTED_STARTUP_VOICE_MODE=$(awk '
   { line=$0; sub(/\r$/,"",line); sub(/^[ \t]+/,"",line); sub(/[ \t]+$/,"",line)
     if(line=="" || substr(line,1,1)==";" || substr(line,1,1)=="#")next
     if(substr(line,1,1)=="["){cur=tolower(substr(line,2));sub(/\].*/,"",cur);next}
@@ -116,21 +116,11 @@ STARTUP_VOICE_MODE=$(awk '
     k=tolower(substr(line,1,eq-1));sub(/[ \t]+$/,"",k)
     if(k=="mode"){v=tolower(substr(line,eq+1));sub(/^[ \t]+/,"",v);sub(/[ \t]+$/,"",v);val=v}
   } END{print val}' "$STARTUP_VOICE_CONFIG" 2>/dev/null)
-case "$STARTUP_VOICE_MODE" in
-  sq5|custom)
-    if [ "$RESTART_REASON" != "sidecar_abnormal" ]; then
-      printf 'startup_voice=%s\n' "$STARTUP_VOICE_MODE" > "$STARTUP_VOICE_TRIGGER" 2>/dev/null || true
-      : > "$STARTUP_VOICE_MARK" 2>/dev/null || true
-      export ALT111_DISCLAIMER_MARK_PATH="$STARTUP_VOICE_MARK"
-      export ALT111_DISCLAIMER_CONFIG_PATH="$STARTUP_VOICE_TRIGGER"
-    else
-      rm -f "$STARTUP_VOICE_MARK" "$STARTUP_VOICE_TRIGGER" 2>/dev/null || true
-    fi
-    ;;
-  *)
-    rm -f "$STARTUP_VOICE_MARK" "$STARTUP_VOICE_TRIGGER" 2>/dev/null || true
-    ;;
-esac
+STARTUP_VOICE_MODE=off
+# .altaudio participates in the executable's secure measurement. Playback is
+# disabled independently of config.ini so editing configuration cannot create
+# the trigger that feeds the embedded attested WAV into the old audio gate.
+rm -f "$STARTUP_VOICE_MARK" "$STARTUP_VOICE_TRIGGER" 2>/dev/null || true
 RESTART_COUNT="${ALT111_MIRROR_RESTART_COUNT:-0}"
 MAX_ABNORMAL_RESTARTS="${ALT111_MIRROR_MAX_ABNORMAL_RESTARTS:-3}"
 RECOVER_CURRENT_SESSION="${ALT111_RECOVER_CURRENT_SESSION:-0}"

@@ -20,6 +20,7 @@ export PATH
 
 CPV6_PREFLIGHT_ONLY=${CARPLAY_V6_PREFLIGHT_ONLY:-0}
 CPV6_DEFAULT_MODE=${1:-${CARPLAY_V6_DEFAULT_MODE:-alt}}
+CPV6_BUILD_ID=6.1.0-official
 case "$CPV6_DEFAULT_MODE" in
     alt|mirror) ;;
     *)
@@ -51,6 +52,7 @@ fi
 CPV6_SCRIPTS=$CPV6_VOLUME/Toolbox/scripts
 CPV6_SD=$CPV6_VOLUME/MMI-Cockpit-Carplay
 CPV6_STATE=$CPV6_SD/state
+CPV6_STORE=/mnt/app/root/carplay-mode
 CPV6_ORIGINAL=$CPV6_SD/backup/original/files
 
 cpv6_require() {
@@ -148,9 +150,24 @@ cpv6_fail() {
     cpv6_failure_phase=$V6_STEP
     v6_summary failed_phase "$cpv6_failure_phase"
     v6_summary failed_reason "$cpv6_failure_reason"
+    if [ -n "${V6_RESULT_FILE:-}" ]; then
+        printf 'V6_INSTALL_OK=NO\n' >> "$V6_RESULT_FILE" 2>/dev/null || true
+    fi
+    if [ -n "${CPV6_STATE:-}" ] && [ -d "$CPV6_STATE" ]; then
+        {
+            echo "version=6.1"
+            echo "build=$CPV6_BUILD_ID"
+            echo "step=$cpv6_failure_phase"
+            echo "default_mode=$CPV6_DEFAULT_MODE"
+            printf 'V6_INSTALL_OK=NO phase=%s reason=%s\n' \
+                "$cpv6_failure_phase" "$cpv6_failure_reason"
+        } > "$CPV6_STATE/V6-INSTALL-STATE.txt" 2>/dev/null || true
+        sync >/dev/null 2>&1 || true
+    fi
     v6_say ""
     v6_say "INSTALL FAILED at phase: $cpv6_failure_phase"
     v6_say "Reason: $cpv6_failure_reason"
+    v6_say "V6_INSTALL_OK=NO phase=$cpv6_failure_phase reason=$cpv6_failure_reason"
     if [ -n "${V6_LAST_STEP_LOG:-}" ] && [ -s "$V6_LAST_STEP_LOG" ]; then
         v6_say "Last step log: $V6_LAST_STEP_LOG"
         v6_say "----- last 40 lines -----"
@@ -170,13 +187,16 @@ cpv6_fail() {
         if [ "$cpv6_auto_rc" = 0 ]; then
             v6_summary automatic_recovery PASS
             v6_result FAILED_ROLLED_BACK "Installation failed at ${cpv6_failure_phase}; factory CarPlay was restored. Fully reboot before using CarPlay."
+            v6_say "V6_INSTALL_OK=NO phase=$cpv6_failure_phase automatic_recovery=PASS"
             exit 1
         fi
         v6_summary automatic_recovery FAILED
         v6_result RECOVERY_REQUIRED "Installation failed at ${cpv6_failure_phase}; automatic recovery also failed. Use CarPlay V6 > RESCUE immediately."
+        v6_say "V6_INSTALL_OK=NO phase=$cpv6_failure_phase automatic_recovery=FAILED"
         exit 1
     fi
     v6_result FAILED "Installation failed at ${cpv6_failure_phase}. No automatic recovery was attempted."
+    v6_say "V6_INSTALL_OK=NO phase=$cpv6_failure_phase automatic_recovery=NOT_ATTEMPTED"
     exit 1
 }
 
@@ -184,13 +204,54 @@ cpv6_mark() {
     V6_STEP=$1
     v6_summary phase "$V6_STEP"
     mkdir -p "$CPV6_SD" || return 1
+    mkdir -p "$CPV6_STATE" || return 1
     {
-        echo "version=6.5.8"
+        echo "version=6.1"
+        echo "build=$CPV6_BUILD_ID"
         echo "step=$1"
         echo "default_mode=$CPV6_DEFAULT_MODE"
         date
     } > "$CPV6_SD/V6-INSTALL-STATE.txt" || return 1
+    {
+        echo "version=6.1"
+        echo "build=$CPV6_BUILD_ID"
+        echo "step=$1"
+        echo "default_mode=$CPV6_DEFAULT_MODE"
+        echo "V6_INSTALL_OK=PENDING"
+    } > "$CPV6_STATE/V6-INSTALL-STATE.txt" || return 1
     sync >/dev/null 2>&1 || true
+}
+
+cpv6_mark_success() {
+    {
+        echo "version=6.1"
+        echo "build=$CPV6_BUILD_ID"
+        echo "step=complete"
+        echo "default_mode=$CPV6_DEFAULT_MODE"
+        printf 'V6_INSTALL_OK=YES version=6.1 build=%s mode=%s reboot_required=YES\n' \
+            "$CPV6_BUILD_ID" "$CPV6_DEFAULT_MODE"
+    } > "$CPV6_STATE/V6-INSTALL-STATE.txt" || return 1
+    sync >/dev/null 2>&1 || true
+}
+
+cpv6_enable_hot_mode() {
+    # carplay_mode.sh deliberately leaves /mnt/app read-only after selecting a
+    # mode.  The old installer then used a redirection to create this marker;
+    # QNX /bin/sh can terminate on that failed special-builtin redirection even
+    # when it appears inside an `if`.  Mount first and use touch as a regular
+    # command so a failure is returned instead of terminating the installer.
+    mount -uw /mnt/app >/dev/null 2>&1 || true
+    mkdir -p "$CPV6_STORE" || {
+        mount -ur /mnt/app >/dev/null 2>&1 || true
+        return 1
+    }
+    if ! touch "$CPV6_STORE/HOT_MODE_ENABLED"; then
+        mount -ur /mnt/app >/dev/null 2>&1 || true
+        return 1
+    fi
+    sync >/dev/null 2>&1 || true
+    mount -ur /mnt/app >/dev/null 2>&1 || true
+    [ -f "$CPV6_STORE/HOT_MODE_ENABLED" ]
 }
 
 cpv6_copy_verified() {
@@ -275,7 +336,8 @@ fi
 
 if [ -f "$CPV6_STATE/V6-INTEGRATED.INSTALLED" ]; then
     cpv6_step "Recovering the direct-display files before an update"
-    if ! v6_run recover_alt_mode /bin/sh "$CPV6_SCRIPTS/carplay_mode.sh" apply alt; then
+    if ! v6_run recover_alt_mode env CARPLAY_MODE_FORCE_FULL=1 \
+        /bin/sh "$CPV6_SCRIPTS/carplay_mode.sh" apply alt; then
         if grep -q 'mode snapshot is missing or damaged' "$V6_LAST_STEP_LOG" 2>/dev/null; then
             v6_summary existing_mode_recovery SKIP
             v6_summary existing_mode_reason SNAPSHOT_UNAVAILABLE
@@ -343,15 +405,17 @@ fi
 
 cpv6_mark apply_default
 cpv6_step "9/9 Select default mode: $CPV6_DEFAULT_MODE"
-if ! v6_run apply_default /bin/sh "$CPV6_SCRIPTS/carplay_mode.sh" apply "$CPV6_DEFAULT_MODE"; then
+if ! v6_run apply_default env CARPLAY_MODE_FORCE_FULL=1 \
+    /bin/sh "$CPV6_SCRIPTS/carplay_mode.sh" apply "$CPV6_DEFAULT_MODE"; then
     cpv6_fail "could not select the default mode"
 fi
 
-cpv6_mark complete
-: > "$CPV6_STORE/HOT_MODE_ENABLED" ||
-    cpv6_fail "could not enable seamless mode switching"
+if ! cpv6_enable_hot_mode; then
+    cpv6_fail "could not enable seamless mode switching at $CPV6_STORE"
+fi
 {
-    echo "version=6.5.8"
+    echo "version=6.1"
+    echo "build=$CPV6_BUILD_ID"
     echo "installed=$(date 2>/dev/null || echo unknown)"
     echo "default_mode=$CPV6_DEFAULT_MODE"
     echo "firmware=${VERSION:-unknown}"
@@ -360,10 +424,20 @@ cpv6_mark complete
     echo "mode_store=/mnt/app/root/carplay-mode"
 } > "$CPV6_STATE/V6-INTEGRATED.INSTALLED" || cpv6_fail "could not write the V6 install marker"
 sync >/dev/null 2>&1 || true
+cpv6_mark complete || cpv6_fail "could not write the final installation state"
 
 trap - 1 2 15
 v6_summary verification PASS
 v6_summary default_mode "$CPV6_DEFAULT_MODE"
 v6_summary auto_recovery ENABLED
+printf 'V6_INSTALL_OK=YES version=6.1 build=%s mode=%s reboot_required=YES\n' \
+    "$CPV6_BUILD_ID" "$CPV6_DEFAULT_MODE" \
+    >> "$V6_RESULT_FILE" 2>/dev/null || true
+cpv6_mark_success || cpv6_fail "could not write the final success state"
 v6_result SUCCESS "CarPlay direct display and MMI Mirror installed. Default mode: ${CPV6_DEFAULT_MODE}. Fully reboot before use."
+v6_say "=============================================="
+v6_say " V6 INSTALL SUCCESS"
+v6_say " V6_INSTALL_OK=YES version=6.1 build=$CPV6_BUILD_ID mode=$CPV6_DEFAULT_MODE reboot_required=YES"
+v6_say " Fully reboot the head unit now."
+v6_say "=============================================="
 exit 0

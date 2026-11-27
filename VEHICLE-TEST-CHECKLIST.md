@@ -1,16 +1,16 @@
-# CarPlay V6.5 SecondScreenLogo 实车测试清单
+# CarPlay V6.1 First Official 实车测试清单
 
 ## 测试前
 
 - 原车 CarPlay 能正常连接、发声、通话和使用 Siri。
 - SD 卡根目录直接包含 `Toolbox/`、`config.ini` 和 `RGI/`。
 - 只插一张 Toolbox SD 卡，测试期间保持供电。
-- 保留已验证的 V6.0 备份和 V6.1 候选包。
+- 保留已验证的 V6.0 备份和 V6.1 正式包。
 
 ## 第一步：更新 Toolbox
 
 1. 长按 MENU 进入软件更新。
-2. 选择 `MQB Coding Toolbox V6.5 SecondScreenLogo`。
+2. 选择 `MQB Coding Toolbox V6.1 First Official`。
 3. 等更新结束并重新打开绿色菜单。
 
 进入：

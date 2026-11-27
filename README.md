@@ -2,7 +2,7 @@
 
 面向 **MIB2 High / MHI2Q** 车机的 CarPlay 第二屏与 MMI Mirror 集成项目。
 
-当前版本：**V6.5.8 AudiNeon（实车候选）**
+当前版本：**V6.1 First Official（正式版）**
 
 > 本项目将 CarPlay 直显、CarPlay RGI、MMI Mirror、原生 MMI 设置菜单和恢复逻辑
 > 合并为一个安装包。安装、切换和卸载均可在车机界面完成。
@@ -33,7 +33,8 @@
 - **双模式切换**：CarPlay 直显和 MMI Mirror 通过同一份持久化状态切换。
 - **RGI 自定义**：支持自定义 RGI 包、透明度、布局位置和大地图联动。
 - **第二屏开机动画**：支持关闭、原厂和 Audi 四环三种方式。
-- **第二屏开机语音**：支持关闭、SQ5 原声和自定义 Tingting 女声。
+- **第二屏开机语音**：当前安全版本固定为关闭。自定义音频会破坏第二屏程序的
+  安全测量结果，暂时禁用，待改为不修改可执行文件的音频方案。
 - **失败自动恢复**：生产文件写入失败时自动恢复原厂 CarPlay 状态。
 - **完整日志**：安装、卸载、回滚和热应用均生成独立日志目录。
 
@@ -44,7 +45,7 @@
 | CarPlay 直显 | CarPlay、转向卡片、RGI | `连接管理器 > 选项 > 关于 Apple CarPlay` |
 | MMI Mirror | 完整 MMI 中控画面 | 同一 MMI 原生设置页 |
 
-两种模式不能同时运行。V6.5.6 实车候选使用统一 Direct HMI 控制面，切换只替换
+两种模式不能同时运行。V6.1 正式版使用统一 Direct HMI 控制面，切换只替换
 renderer 和 BaseVideo 所有权，不再替换 JAR，也不要求完整重启车机。
 
 ## 安装前准备
@@ -77,7 +78,7 @@ renderer 和 BaseVideo 所有权，不再替换 JAR，也不要求完整重启�
 必须确认绿色菜单主标题为：
 
 ```text
-MQB CODING - MIB Toolbox v6.5.8 AudiNeon
+MQB CODING - MIB Toolbox v6.1 First Official
 ```
 
 > 为什么需要这一步：绿色菜单执行的是车机内部
@@ -155,7 +156,7 @@ SD 卡新包
 - 方向盘语音键短按 Siri
 - 第二屏开机动画开关
 - 第二屏动画：原厂 / Audi 四环
-- 第二屏开机语音：关闭 / SQ5 原声 / 自定义语音
+- 第二屏开机语音：当前固定关闭，避免修改受安全测量保护的 `.altaudio`
 
 ### 修改后的生效方式
 
@@ -168,7 +169,7 @@ SD 卡新包
 | Siri 短按 | HMI / 车机重启 |
 | CarPlay 直显 / MMI Mirror | renderer 热切换，无需重启 |
 | 第二屏开机动画 | 下一次第二屏 runtime 启动时生效 |
-| 第二屏开机语音 | 下一次第二屏 runtime 启动时生效 |
+| 第二屏开机语音 | 当前固定关闭，暂不提供修改 |
 
 ## 卸载与恢复原厂
 
@@ -228,7 +229,7 @@ MMI-Cockpit-Carplay/        运行状态、原厂备份和日志
 
 ## 已知限制
 
-- MMI Mirror 方向盘滚轮缩放和热切换已进入实车候选阶段。
+- MMI Mirror 方向盘滚轮缩放和热切换已通过 V6.1 实车验证。
 - MMI Mirror AutoStart 长时间运行可能触发黑屏，建议按需手动启动。
 - 两套模式共享显示资源，不允许同时运行。
 - 当前重点验证固件为 `MHI2Q_CN_AUG22_P1301`。
@@ -236,7 +237,7 @@ MMI-Cockpit-Carplay/        运行状态、原厂备份和日志
 ## 文档
 
 - [完整中文使用与恢复说明](README-V6.md)
-- [V6.5 第二屏动画说明](README-V6.5.md)
+- [V6.1 正式版更新记录](CHANGELOG-V6.1.md)
 - [实车测试检查清单](VEHICLE-TEST-CHECKLIST.md)
 - [版本与发布](https://github.com/yzq0931/MHI2Q-CarPlay-AltScreen-Mirror/releases)
 - [问题与反馈](https://github.com/yzq0931/MHI2Q-CarPlay-AltScreen-Mirror/issues)

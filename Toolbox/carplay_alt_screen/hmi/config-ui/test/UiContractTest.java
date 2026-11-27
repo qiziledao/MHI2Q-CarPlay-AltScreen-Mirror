@@ -24,6 +24,14 @@ public class UiContractTest {
         Field valuesField = ui.getDeclaredField("VALUES");
         valuesField.setAccessible(true);
         int[] values = (int[]) valuesField.get(null);
+        Field defaultsField = ui.getDeclaredField("DEFAULTS");
+        defaultsField.setAccessible(true);
+        int[] defaults = (int[]) defaultsField.get(null);
+        if (values.length != defaults.length) {
+            throw new AssertionError(
+                "default mapping length mismatch values=" + values.length
+                    + " defaults=" + defaults.length);
+        }
         Method parse = ui.getDeclaredMethod(
             "parse", new Class[]{String.class, String.class, String.class});
         parse.setAccessible(true);

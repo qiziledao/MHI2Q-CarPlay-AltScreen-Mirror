@@ -191,7 +191,7 @@ validate_runtime_sources(){
         [ -s "$MIRROR_SD/$name" ] || { echo "FAIL: integrated direct-display sidecar missing/empty: $MIRROR_SD/$name" >&2; return 1; }
     done
     grep -Fq 'release_binary_status=PRIVATE111_DIRECT_DISPLAY_V3_5' "$MIRROR_SD/BUILD_INFO.txt" 2>/dev/null &&
-    grep -Fq 'vehicle_zip_status=READY_FOR_VEHICLE_TEST' "$MIRROR_SD/BUILD_INFO.txt" 2>/dev/null || {
+    grep -Fq 'vehicle_zip_status=OFFICIAL_V6_1' "$MIRROR_SD/BUILD_INFO.txt" 2>/dev/null || {
         echo "FAIL: direct-display release is not vehicle-ready V3.5; rebuild/promote runtime first" >&2
         return 1
     }

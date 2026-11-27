@@ -10,7 +10,7 @@ screen "CarPlay V6" Customization
 
 keyValue
     value    String sys 0x00000000 0
-    label    "V6.5.8 AudiNeon - install, uninstall and restore"
+    label    "V6.1 First Official - install, uninstall and restore"
     poll     0
 
 keyValue

@@ -577,6 +577,10 @@ run_flat_plaintext() {
             cp "$ROOT/tmp/mmi-altscreen-displayable3.state" "$FLAT_DEST/streams/mmi-altscreen-displayable3.state.new" 2>/dev/null &&
                 mv "$FLAT_DEST/streams/mmi-altscreen-displayable3.state.new" "$FLAT_DEST/streams/mmi-altscreen-displayable3.state" 2>/dev/null || true
         fi
+        if [ -f "$ROOT/tmp/carplay-v6-menu.state" ]; then
+            cp "$ROOT/tmp/carplay-v6-menu.state" "$FLAT_DEST/streams/carplay-v6-menu.state.new" 2>/dev/null &&
+                mv "$FLAT_DEST/streams/carplay-v6-menu.state.new" "$FLAT_DEST/streams/carplay-v6-menu.state" 2>/dev/null || true
+        fi
         if [ $((flat_tick % AUDIO_EVERY)) = 0 ]; then
             if flat_pid_alive "$flat_audio_pid"; then
                 flat_log_event "AUDIO_PROBE_BUSY pid=$flat_audio_pid stream_recording=CONTINUES"

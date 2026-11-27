@@ -3,7 +3,7 @@
 > **Git releases:** current version is stored in [VERSION](VERSION). Version
 > history starts at `v6.5.0`; see [ARCHIVE.md](ARCHIVE.md).
 
-> **CarPlay V6.5 SecondScreenLogo:** this package combines the V4.1Fix2 CarPlay display/configuration
+> **CarPlay V6.1 First Official:** this package combines the V4.1Fix2 CarPlay display/configuration
 > runtime with MHI2Q CarPlay RGI and MMI Mirror. Install, switch and uninstall both
 > modes from `MQBCoding > Customization > CarPlay V6`.
 >
@@ -14,7 +14,7 @@
 >
 > Minimal Green Menu, automatic native-menu apply, custom RGI controls, maximized
 > MMI Mirror geometry and second-screen startup-logo controls are documented in
-> [README-V6.5.md](README-V6.5.md).
+> [CHANGELOG-V6.1.md](CHANGELOG-V6.1.md).
 
 The ultimate MIB2-HIGH toolbox for all your MIB2 High customization needs.
 

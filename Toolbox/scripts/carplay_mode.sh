@@ -291,7 +291,8 @@ case "$CPV6_ACTION" in
         CPV6_MODE=${2:-}
         case "$CPV6_MODE" in alt|mirror) ;; *) cpv6_usage >&2; exit 2 ;; esac
         CPV6_HOT_MODE=$CPV6_VOLUME/Toolbox/scripts/carplay_hot_mode.sh
-        if [ -s "$CPV6_HOT_MODE" ] && [ -f "$CPV6_STORE/HOT_MODE_ENABLED" ]; then
+        if [ "${CARPLAY_MODE_FORCE_FULL:-0}" != 1 ] &&
+           [ -s "$CPV6_HOT_MODE" ] && [ -f "$CPV6_STORE/HOT_MODE_ENABLED" ]; then
             exec env \
                 CARPLAY_HOT_MODE_TESTING="$CPV6_TESTING" \
                 CARPLAY_HOT_MODE_ROOT="$CPV6_ROOT" \

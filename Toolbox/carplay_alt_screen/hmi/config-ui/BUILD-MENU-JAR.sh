@@ -73,6 +73,51 @@ inject "$ALT_JAR"
 inject "$MIRROR_JAR"
 inject "$STABLE_JAR"
 
+menu_sha256() {
+    if command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$1" | awk '{print $1}'
+    else
+        sha256sum "$1" | awk '{print $1}'
+    fi
+}
+
+replace_key() {
+    replace_file=$1
+    replace_key=$2
+    replace_value=$3
+    replace_tmp="$replace_file.new.$$"
+    awk -v key="$replace_key" -v value="$replace_value" '
+        index($0, key "=") == 1 { print key "=" value; next }
+        { print }
+    ' "$replace_file" > "$replace_tmp" || return 1
+    mv "$replace_tmp" "$replace_file"
+}
+
+ALT_INFO="$PROJECT/Toolbox/carplay_alt_screen/hmi/BUILD_INFO.txt"
+ALT_SIZE=$(wc -c < "$ALT_JAR" | awk '{print $1+0}')
+ALT_CKSUM=$(cksum < "$ALT_JAR" | awk '{print $1}')
+ALT_SHA=$(menu_sha256 "$ALT_JAR")
+replace_key "$ALT_INFO" jar_size "$ALT_SIZE" || exit 1
+replace_key "$ALT_INFO" jar_cksum "$ALT_CKSUM" || exit 1
+replace_key "$ALT_INFO" jar_sha256 "$ALT_SHA" || exit 1
+
+MIRROR_SUMS="$PROJECT/Toolbox/apps/mmi-mirror/V2.2-SHA256SUMS"
+MIRROR_SHA=$(menu_sha256 "$MIRROR_JAR")
+MIRROR_SIZE=$(wc -c < "$MIRROR_JAR" | awk '{print $1+0}')
+MIRROR_SUMS_TMP="$MIRROR_SUMS.new.$$"
+awk -v sum="$MIRROR_SHA" '
+    $2 == "carplay_hook-unified.jar" {
+        printf "%s  %s\n", sum, $2
+        next
+    }
+    { print }
+' "$MIRROR_SUMS" > "$MIRROR_SUMS_TMP" || exit 1
+mv "$MIRROR_SUMS_TMP" "$MIRROR_SUMS"
+
+MIRROR_READY="$PROJECT/Toolbox/apps/mmi-mirror/V2.2-ARTIFACT-READY"
+replace_key "$MIRROR_READY" UnifiedJarSize "$MIRROR_SIZE" || exit 1
+replace_key "$MIRROR_READY" UnifiedJarSHA256 "$(printf '%s' "$MIRROR_SHA" | tr '[:lower:]' '[:upper:]')" || exit 1
+
 echo "MMI_MENU_BUILD=PASS"
 echo "ALT_JAR=$(wc -c < "$ALT_JAR" | awk '{print $1+0}') bytes"
 echo "MIRROR_JAR=$(wc -c < "$MIRROR_JAR" | awk '{print $1+0}') bytes"

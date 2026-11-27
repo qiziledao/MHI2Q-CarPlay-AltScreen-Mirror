@@ -1,5 +1,5 @@
 #!/bin/sh
-# Offline regression tests for V6.5 native controls and second-screen startup logos.
+# Offline regression tests for V6.1 native controls and second-screen startup logos.
 # Runs on macOS/Linux without a head unit. No vehicle files are touched.
 set -u
 
@@ -190,26 +190,32 @@ fi
 
 begin_case "Green Menu exposes only install and uninstall"
 gem_menu="$PACKAGE/Toolbox/GEM/mqb-carplayV6.esd"
+alt_wrapper="$PACKAGE/Toolbox/scripts/carplay_v6_install_alt.sh"
+mirror_wrapper="$PACKAGE/Toolbox/scripts/carplay_v6_install_mirror.sh"
 if [ "$(grep -c '^script' "$gem_menu")" = 2 ] &&
    assert_contains "$gem_menu" "INSTALL / UPDATE" &&
    assert_contains "$gem_menu" "UNINSTALL / RESTORE FACTORY" &&
    assert_not_contains "$gem_menu" "CarPlay Settings" &&
    assert_not_contains "$gem_menu" "TEST PREFLIGHT" &&
    [ ! -e "$PACKAGE/Toolbox/GEM/mqb-carplaycfg.esd" ] &&
-   [ ! -e "$PACKAGE/Toolbox/GEM/mqb-mmiMirror.esd" ]; then
+   [ ! -e "$PACKAGE/Toolbox/GEM/mqb-mmiMirror.esd" ] &&
+   assert_contains "$alt_wrapper" '$candidate/Toolbox/scripts/carplay_v6_install.sh' &&
+   assert_not_contains "$alt_wrapper" '${0%/*}/carplay_v6_install.sh' &&
+   assert_contains "$mirror_wrapper" '$candidate/Toolbox/scripts/carplay_v6_install.sh' &&
+   assert_not_contains "$mirror_wrapper" '${0%/*}/carplay_v6_install.sh'; then
     ok
 else
-    bad "green menu is not reduced to two entries"
+    bad "green menu is not reduced to two entries or still executes the on-device installer"
 fi
 
 begin_case "Software-update metainfo preserves the vehicle-tested layout"
 update_meta="$PACKAGE/metainfo2.txt"
-if grep -q '^release = "MQB Coding Toolbox V6\.5\.8 AudiNeon"' "$update_meta" &&
+if grep -q '^release = "MQB Coding Toolbox V6\.1 First Official"' "$update_meta" &&
    grep -q '^skipSaveTrainName = "true"' "$update_meta" &&
    grep -q '^FinalScript = "./Toolbox/final/finalScript.sh"' "$update_meta" &&
    grep -q '^\[Toolbox\\final\\Dir\]' "$update_meta" &&
    grep -q '^CheckSumSize = "524288"' "$update_meta" &&
-   grep -q 'Version = "6508"' "$update_meta"; then
+   grep -q 'Version = "6100"' "$update_meta"; then
     ok
 else
     bad "metainfo descriptor layout or version is invalid"
@@ -358,7 +364,7 @@ else
     bad "Audi Neon asset or default configuration is invalid"
 fi
 
-begin_case "Startup voice defaults off and old embedded WAV is removed"
+begin_case "Startup voice defaults off and attested audio stays untouched"
 voice_dir="$PACKAGE/Toolbox/carplay_alt_screen/startup_voice"
 voice_ok=1
 for voice in off sq5 custom; do
@@ -380,37 +386,42 @@ for rel in [
  for s in secs:
   end=names.find(b'\0',s[0]); name=names[s[0]:end].decode('latin1')
   if name=='.altaudio': audio=b[s[4]:s[4]+s[5]]
- assert audio and audio[:4]==b'RIFF' and struct.unpack_from('<I',audio,40)[0]==0
+assert audio and audio[:4]==b'RIFF'
+assert __import__('hashlib').sha256(audio).hexdigest() == 'a31f232c81fe78e268e9a71a032792dc42a4a44c02c4d39610c04418626c3130'
 PY
 if [ "$voice_ok" = 1 ] &&
    grep -Eq '^[[:space:]]*mode[[:space:]]*=[[:space:]]*off' "$PACKAGE/config.ini" &&
    assert_contains "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/start_vehicle.sh" \
-       "ALT111_DISCLAIMER_MARK_PATH"; then
+       "STARTUP_VOICE_MODE=off" &&
+   assert_contains "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/start_vehicle.sh" \
+       "REQUESTED_STARTUP_VOICE_MODE" &&
+   assert_contains "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/start_vehicle.sh" \
+       'rm -f "$STARTUP_VOICE_MARK" "$STARTUP_VOICE_TRIGGER"'; then
     ok
 else
-    bad "startup voice default or embedded WAV removal is invalid"
+    bad "startup voice default or attested audio preservation is invalid"
 fi
 
-begin_case "Startup voice trigger ignores legacy config hash branches"
+begin_case "Startup voice keeps the attested trigger path byte-identical"
 voice_trigger_ok=1
 for binary in \
     "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display" \
     "$PACKAGE/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-audi-neon" \
     "$PACKAGE/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-no-logo"; do
-    [ "$(xxd -p -s 0xcec0 -l 4 "$binary")" = "0000a0e1" ] || voice_trigger_ok=0
-    [ "$(xxd -p -s 0xced4 -l 4 "$binary")" = "0000a0e1" ] || voice_trigger_ok=0
+    [ "$(xxd -p -s 0xcec0 -l 4 "$binary")" = "2000001a" ] || voice_trigger_ok=0
+    [ "$(xxd -p -s 0xced4 -l 4 "$binary")" = "1b00001a" ] || voice_trigger_ok=0
 done
 if [ "$voice_trigger_ok" = 1 ] &&
-   assert_contains "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/start_vehicle.sh" \
-       'if [ "$RESTART_REASON" != "sidecar_abnormal" ]' &&
-   assert_contains "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/start_vehicle.sh" \
-       ': > "$STARTUP_VOICE_MARK"'; then
+   assert_not_contains "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/start_vehicle.sh" \
+       ': > "$STARTUP_VOICE_MARK"' &&
+   assert_not_contains "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/start_vehicle.sh" \
+       'ALT111_DISCLAIMER_MARK_PATH'; then
     ok
 else
-    bad "startup voice hash gate is still active or mark trigger is missing"
+    bad "startup voice gate was modified or mark trigger is missing"
 fi
 
-begin_case "Startup voice menu applies custom and off audio payloads"
+begin_case "Startup voice menu never mutates the attested audio section"
 voice_root="$case_dir/voice-root"
 voice_target="$voice_root/mnt/app/root/carplay-altscreen/bin/mirror/carplay-alt111-mirror-display"
 voice_cfg="$voice_root/mnt/app/root/carplay-altscreen/config.ini"
@@ -418,50 +429,40 @@ mkdir -p "$(dirname "$voice_target")" "$(dirname "$voice_cfg")"
 cp "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display" \
     "$voice_target"
 printf '[startup_voice]\nmode = custom\n' > "$voice_cfg"
+voice_custom_before=$(shasum -a 256 "$voice_target" | awk '{print $1}')
 V6_VOLUME="$PACKAGE" CARPLAY_STARTUP_VOICE_PREFIX="$voice_root" \
     /bin/sh "$PACKAGE/Toolbox/scripts/carplay_startup_voice_ui.sh" \
     > "$case_dir/voice-custom.txt" 2>&1
 voice_custom_rc=$?
-python3 - "$voice_target" "$voice_dir/custom.audio" <<'PY'
-import struct,sys
-def sec(b):
- h=struct.unpack_from('<16sHHIIIIIHHHHHH',b); ss=[struct.unpack_from('<IIIIIIIIII',b,h[6]+i*h[11]) for i in range(h[12])]; st=ss[h[13]]; names=b[st[4]:st[4]+st[5]]
- for s in ss:
-  e=names.find(b'\0',s[0]);
-  if names[s[0]:e]==b'.altaudio': return s
-b=open(sys.argv[1],'rb').read(); s=sec(b); expected=open(sys.argv[2],'rb').read(); assert b[s[4]:s[4]+s[5]]==expected
-PY
-voice_patch_custom=$?
+voice_custom_after=$(shasum -a 256 "$voice_target" | awk '{print $1}')
 printf '[startup_voice]\nmode = off\n' > "$voice_cfg"
 V6_VOLUME="$PACKAGE" CARPLAY_STARTUP_VOICE_PREFIX="$voice_root" \
     /bin/sh "$PACKAGE/Toolbox/scripts/carplay_startup_voice_ui.sh" \
     > "$case_dir/voice-off.txt" 2>&1
 voice_off_rc=$?
-python3 - "$voice_target" "$voice_dir/off.audio" <<'PY'
-import struct,sys
-def sec(b):
- h=struct.unpack_from('<16sHHIIIIIHHHHHH',b); ss=[struct.unpack_from('<IIIIIIIIII',b,h[6]+i*h[11]) for i in range(h[12])]; st=ss[h[13]]; names=b[st[4]:st[4]+st[5]]
- for s in ss:
-  e=names.find(b'\0',s[0]);
-  if names[s[0]:e]==b'.altaudio': return s
-b=open(sys.argv[1],'rb').read(); s=sec(b); expected=open(sys.argv[2],'rb').read(); assert b[s[4]:s[4]+s[5]]==expected
-PY
-voice_patch_off=$?
-if [ "$voice_custom_rc" -eq 0 ] && [ "$voice_patch_custom" -eq 0 ] &&
-   [ "$voice_off_rc" -eq 0 ] && [ "$voice_patch_off" -eq 0 ] &&
-   assert_contains "$case_dir/voice-custom.txt" "STARTUP_VOICE=APPLIED mode=custom" &&
-   assert_contains "$case_dir/voice-off.txt" "STARTUP_VOICE=APPLIED mode=off"; then
+voice_off_after=$(shasum -a 256 "$voice_target" | awk '{print $1}')
+if [ "$voice_custom_rc" -eq 3 ] &&
+   [ "$voice_off_rc" -eq 0 ] &&
+   [ "$voice_custom_before" = "$voice_custom_after" ] &&
+   [ "$voice_custom_after" = "$voice_off_after" ] &&
+   assert_contains "$case_dir/voice-custom.txt" "STARTUP_VOICE=PRESERVED" &&
+   assert_contains "$case_dir/voice-off.txt" "binary_changed=NO"; then
     ok
 else
-    bad "startup voice payload was not patched correctly"
+    bad "startup voice changed the attested binary"
 fi
 
 begin_case "Mode snapshots verify persistent mounts before writing"
 mode_manager="$PACKAGE/Toolbox/scripts/carplay_mode.sh"
 if assert_contains "$mode_manager" "APP_MOUNT_RW=FAIL path=/mnt/app" &&
    assert_contains "$mode_manager" "SYSTEM_MOUNT_RW=FAIL path=/mnt/system" &&
+   assert_contains "$mode_manager" "CARPLAY_MODE_FORCE_FULL" &&
    assert_contains "$mode_manager" ".carplay-v6-write-test" &&
    assert_contains "$mode_manager" "mount -ur /mnt/app" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" \
+       "v6_run apply_default env CARPLAY_MODE_FORCE_FULL=1" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" \
+       "v6_run recover_alt_mode env CARPLAY_MODE_FORCE_FULL=1" &&
    assert_contains "$mode_manager" "mount -uw /mnt/app"; then
     ok
 else
@@ -527,7 +528,18 @@ if [ "$mirror_rc" -eq 0 ] && [ "$alt_rc" -eq 0 ] &&
    [ "$(cat "$hot_store/selected")" = alt ] &&
    [ "$live_jar_before" = "$live_jar_after" ] &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_mode.sh" "HOT_MODE_ENABLED" &&
-   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "could not enable seamless mode switching" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "cpv6_enable_hot_mode" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "V6 INSTALL SUCCESS" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "V6_INSTALL_OK=YES version=6.1" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "build=\$CPV6_BUILD_ID" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "6.1.0-official" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "V6_INSTALL_OK=PENDING" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "cpv6_mark_success" &&
+   assert_not_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" \
+       '>> "$CPV6_STATE/V6-INSTALL-STATE.txt"' &&
+   assert_contains "$PACKAGE/Toolbox/scripts/carplay_hot_mode.sh" "mount_mode_store_rw" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/carplay_hot_mode.sh" "mount -uw /mnt/app" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/carplay_hot_mode.sh" ".carplay-hot-write-test" &&
    assert_contains "$case_dir/hot-mirror.txt" "HOT_SWITCH=PASS" &&
    assert_contains "$case_dir/hot-mirror.txt" "jar_replaced=NO" &&
    assert_contains "$case_dir/hot-alt.txt" "HOT_SWITCH=PASS"; then
@@ -561,6 +573,22 @@ for candidate in (audi, off):
 print("OUTSIDE_ALTLOGO_IDENTICAL")
 PY
 if [ "$?" -eq 0 ]; then ok; else bad "startup variant changed code or secure sections"; fi
+
+begin_case "Second-screen binaries preserve the attested executable core"
+magic_ok=1
+for binary in \
+    "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display" \
+    "$PACKAGE/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-audi-neon" \
+    "$PACKAGE/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-no-logo"; do
+    [ "$(xxd -p -s 0x6af0 -l 4 "$binary")" = "3500001a" ] || magic_ok=0
+    [ "$(xxd -p -s 0x4f74 -l 4 "$binary")" = "10029de5" ] || magic_ok=0
+    [ "$(xxd -p -s 0x944c -l 4 "$binary")" = "5300000a" ] || magic_ok=0
+done
+if [ "$magic_ok" = 1 ]; then
+    ok
+else
+    bad "a packaged second-screen binary modified the attested executable core"
+fi
 
 begin_case "custom_pack=auto selects pack; off falls back to builtin"
 config_runtime="$case_dir/config-runtime"
@@ -621,6 +649,42 @@ if assert_contains "$case_dir/rgi-helper.txt" "transparency=50" &&
 else
     bad "manifest helper did not update the expected values"
 fi
+
+begin_case "Installer force flag bypasses a stale hot-switch NOOP"
+force_sandbox=$(mktemp -d /tmp/carplay-v65-force.XXXXXX)
+force_root="$force_sandbox/root"
+force_vol="$force_sandbox/volume"
+force_store="$force_root/mnt/app/root/carplay-mode"
+force_hot_marker="$force_sandbox/hot-called"
+mkdir -p "$force_store" "$force_vol/Toolbox/scripts"
+: > "$force_store/HOT_MODE_ENABLED"
+cat > "$force_vol/Toolbox/scripts/carplay_hot_mode.sh" <<MOCK
+#!/bin/sh
+echo called > "$force_hot_marker"
+exit 0
+MOCK
+CARPLAY_MODE_TESTING=1 CARPLAY_MODE_ROOT="$force_root" \
+CARPLAY_MODE_VOLUME="$force_vol" \
+    /bin/sh "$PACKAGE/Toolbox/scripts/carplay_mode.sh" apply alt \
+    > "$force_sandbox/normal.txt" 2>&1
+force_normal_rc=$?
+force_normal_hot=$([ -f "$force_hot_marker" ] && echo YES || echo NO)
+rm -f "$force_hot_marker"
+CARPLAY_MODE_TESTING=1 CARPLAY_MODE_ROOT="$force_root" \
+CARPLAY_MODE_VOLUME="$force_vol" CARPLAY_MODE_FORCE_FULL=1 \
+    /bin/sh "$PACKAGE/Toolbox/scripts/carplay_mode.sh" apply alt \
+    > "$force_sandbox/full.txt" 2>&1
+force_full_rc=$?
+force_full_hot=$([ -f "$force_hot_marker" ] && echo YES || echo NO)
+if [ "$force_normal_rc" -eq 0 ] && [ "$force_normal_hot" = YES ] &&
+   [ "$force_full_rc" -ne 0 ] && [ "$force_full_hot" = NO ] &&
+   assert_contains "$force_sandbox/full.txt" \
+       "mode snapshot is missing or damaged: alt"; then
+    ok
+else
+    bad "force-full mode did not bypass the hot-switch path"
+fi
+rm -rf "$force_sandbox"
 
 begin_case "Mirror mode is refused before touching runtime"
 prepare_apply_case
@@ -839,9 +903,16 @@ fi
 
 begin_case "Built HMI JAR contains apply, RGI and startup-logo controls"
 hmi_jar="$PACKAGE/Toolbox/carplay_alt_screen/hmi/carplay_hook-basevideo3.jar"
+hmi_info="$PACKAGE/Toolbox/carplay_alt_screen/hmi/BUILD_INFO.txt"
+hmi_size=$(wc -c < "$hmi_jar" | awk '{print $1+0}')
+hmi_cksum=$(cksum < "$hmi_jar" | awk '{print $1}')
+hmi_sha=$(shasum -a 256 "$hmi_jar" | awk '{print $1}')
 javap -classpath "$hmi_jar" -c -p \
     com.luka.carplay.connectivity.CarPlayConfigUi > "$case_dir/hmi-javap.txt" 2>&1
-if assert_contains "$case_dir/hmi-javap.txt" "/carplay_apply_runtime.sh" &&
+if [ "$(sed -n 's/^jar_size=//p' "$hmi_info")" = "$hmi_size" ] &&
+   [ "$(sed -n 's/^jar_cksum=//p' "$hmi_info")" = "$hmi_cksum" ] &&
+   [ "$(sed -n 's/^jar_sha256=//p' "$hmi_info")" = "$hmi_sha" ] &&
+   assert_contains "$case_dir/hmi-javap.txt" "/carplay_apply_runtime.sh" &&
    assert_contains "$case_dir/hmi-javap.txt" "/carplay_rgi_manifest_ui.sh" &&
    assert_contains "$case_dir/hmi-javap.txt" "/carplay_startup_logo_ui.sh" &&
    assert_contains "$case_dir/hmi-javap.txt" "/carplay_startup_voice_ui.sh" &&
@@ -865,6 +936,52 @@ if [ -n "$mode_line" ] && [ -n "$card_line" ] && [ -n "$card_pos_line" ] &&
     ok
 else
     bad "native menu order is not mode -> card -> card position"
+fi
+
+begin_case "Native menu failures fall back without removing Phone"
+menu_ui="$PACKAGE/Toolbox/carplay_alt_screen/hmi/config-ui/src/com/luka/carplay/connectivity/CarPlayConfigUi.java"
+menu_stock=$HOME/AI/mib2q-carplay-rgi/java_stock/CN_MU1003_lsd.jar
+menu_jar="$PACKAGE/Toolbox/carplay_alt_screen/hmi/carplay_hook-basevideo3.jar"
+menu_test_dir="$case_dir/menu-test-classes"
+mkdir -p "$menu_test_dir"
+menu_test_ok=0
+if command -v javac >/dev/null 2>&1 &&
+   command -v java >/dev/null 2>&1 &&
+   [ -s "$menu_stock" ] &&
+   javac -source 8 -target 8 -cp "$menu_stock:$menu_jar" \
+       -d "$menu_test_dir" \
+       "$PACKAGE/Toolbox/carplay_alt_screen/hmi/config-ui/test/MenuBankTest.java" \
+       "$PACKAGE/Toolbox/carplay_alt_screen/hmi/config-ui/test/UiContractTest.java" \
+       > "$case_dir/menu-test-build.txt" 2>&1 &&
+   java -cp "$menu_test_dir:$menu_stock:$menu_jar" MenuBankTest \
+       > "$case_dir/menu-bank-test.txt" 2>&1 &&
+   java -cp "$menu_test_dir:$menu_stock:$menu_jar" UiContractTest \
+       > "$case_dir/menu-ui-test.txt" 2>&1 &&
+   assert_contains "$case_dir/menu-bank-test.txt" "MENU_BANK=PASS ids=21 v6=21" &&
+   assert_contains "$case_dir/menu-ui-test.txt" "UI_CONTRACT=PASS texts=50"; then
+    menu_test_ok=1
+fi
+if assert_contains "$menu_ui" 'newBank:fallback=' &&
+   assert_contains "$menu_ui" 'factoryPatch:drawers:fallback=' &&
+   assert_contains "$menu_ui" 'newFactory:fallback=' &&
+   assert_contains "$menu_ui" 'i < DEFAULTS.length ? DEFAULTS[i] : 0' &&
+   assert_contains "$menu_ui" '0, 3, 3, 0, 0, 0, 0, 1, 1, 0, 0' &&
+   assert_contains "$menu_ui" 'return new ConnectivityModelBank();' &&
+   assert_contains "$menu_ui" 'return new ConnectivityScreenFactory(fw);' &&
+   [ "$menu_test_ok" = 1 ]; then
+    ok
+else
+    bad "native menu boundary/fallback test failed; run MenuBankTest and UiContractTest"
+fi
+
+begin_case "Boot diagnostics retain native-menu injection status"
+if assert_contains "$PACKAGE/Toolbox/scripts/altscreen_boot_diag.sh" \
+       "/tmp/carplay-v6-menu.state" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/altscreen_boot_diag.sh" \
+       "carplay-v6-menu.state"; then
+    ok
+else
+    bad "native-menu state is not captured by boot diagnostics"
 fi
 
 begin_case "Uninstall needs two presses before restoring factory"
@@ -910,7 +1027,7 @@ else
     bad "first uninstall press changed state"
 fi
 
-begin_case "Native-menu helper hints match V6.5 auto-apply"
+begin_case "Native-menu helper hints match V6.1 auto-apply"
 ui_car="$case_dir/car"
 ui_sd="$case_dir/ui-sd"
 mkdir -p "$ui_car" "$case_dir/ui-tmp" "$ui_sd"
@@ -943,5 +1060,5 @@ else
 fi
 
 cleanup_case
-printf '\nV6.5 offline tests: %s passed, %s failed\n' "$pass" "$fail"
+printf '\nV6.1 offline tests: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

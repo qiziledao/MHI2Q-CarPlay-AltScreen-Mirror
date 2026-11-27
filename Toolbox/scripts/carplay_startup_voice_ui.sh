@@ -1,5 +1,5 @@
 #!/bin/sh
-# Apply the selected startup-voice payload to the installed second-screen ELF.
+# Select second-screen startup voice behavior without modifying the attested ELF.
 set -u
 
 PATH=${PATH:+$PATH:}/proc/boot:/armle/bin:/bin:/usr/bin:/sbin:/usr/sbin:/mnt/app/armle/bin:/eso/bin
@@ -57,44 +57,28 @@ case "$(printf '%s' "$mode" | awk '{print tolower($0)}')" in
     *) echo "STARTUP_VOICE=FAIL reason=bad_mode value=$mode"; exit 2 ;;
 esac
 
-payload=$VOICES/$mode.audio
-[ -s "$payload" ] || {
-    echo "STARTUP_VOICE=FAIL reason=payload_missing path=$payload"
-    exit 1
-}
-[ "$(wc -c < "$payload" | awk '{print $1+0}')" = "$AUDIO_BYTES" ] || {
-    echo "STARTUP_VOICE=FAIL reason=payload_size"
-    exit 1
-}
 [ -s "$TARGET" ] || {
     echo "STARTUP_VOICE=FAIL reason=target_missing path=$TARGET"
     exit 1
 }
 
-mount_rw || { echo "STARTUP_VOICE=FAIL reason=mount_app_rw"; exit 1; }
-trap 'mount_ro' 0 1 2 15
+if [ "$mode" != off ]; then
+    echo "STARTUP_VOICE=FAIL reason=attested_audio_section mode=$mode"
+    echo "STARTUP_VOICE=PRESERVED target=$TARGET binary_changed=NO"
+    exit 3
+fi
 
-tmp=$TARGET.startup-voice.$$
-rm -f "$tmp" 2>/dev/null || true
-cp "$TARGET" "$tmp" || exit 1
-dd if="$payload" of="$tmp" bs=1 seek="$AUDIO_OFFSET" count="$AUDIO_BYTES" conv=notrunc 2>/dev/null || {
-    rm -f "$tmp"; exit 1
-}
-[ "$(dd if="$tmp" bs=1 skip="$AUDIO_OFFSET" count="$AUDIO_BYTES" 2>/dev/null | cksum)" = \
-  "$(cksum < "$payload")" ] || {
-    rm -f "$tmp"
-    echo "STARTUP_VOICE=FAIL reason=verify"
+mount_rw || {
+    echo "STARTUP_VOICE=FAIL reason=mount_app_rw"
     exit 1
 }
-chmod 755 "$tmp" || { rm -f "$tmp"; exit 1; }
-mv "$tmp" "$TARGET" || { rm -f "$tmp"; exit 1; }
-
+trap 'mount_ro' 0 1 2 15
 mkdir -p "$(dirname "$STATE")" 2>/dev/null || true
-printf 'mode=%s\npayload=%s\nenabled=%s\ncreated=%s\n' \
-    "$mode" "$payload" "$([ "$mode" = off ] && echo 0 || echo 1)" \
+printf 'requested_mode=%s\nactive_mode=%s\npayload=%s\nenabled=%s\ncreated=%s\n' \
+    "$mode" off "preserved_attested" 0 \
     "$(date 2>/dev/null || echo unknown)" > "$STATE" 2>/dev/null || true
 sync >/dev/null 2>&1 || true
 mount_ro
 trap - 0 1 2 15
 
-echo "STARTUP_VOICE=APPLIED mode=$mode target=$TARGET"
+echo "STARTUP_VOICE=APPLIED mode=off target=$TARGET binary_changed=NO"

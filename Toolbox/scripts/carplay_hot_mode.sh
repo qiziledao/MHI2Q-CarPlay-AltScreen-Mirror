@@ -71,12 +71,51 @@ current_mode() {
     fi
 }
 
+mode_store_on_device() {
+    [ "$TESTING" != 1 ] && [ -z "$PREFIX" ] && [ -d /mnt/app ]
+}
+
+mount_mode_store_rw() {
+    mode_store_probe=$MODE_STORE/.carplay-hot-write-test.$$
+    mkdir -p "$MODE_STORE" 2>/dev/null || return 1
+    touch "$mode_store_probe" 2>/dev/null && {
+        rm -f "$mode_store_probe" 2>/dev/null || true
+        return 0
+    }
+    mount -uw /mnt/app >/dev/null 2>&1 || true
+    touch "$mode_store_probe" 2>/dev/null || return 1
+    rm -f "$mode_store_probe" 2>/dev/null || true
+    return 0
+}
+
+mount_mode_store_ro() {
+    mode_store_on_device || return 0
+    mount -ur /mnt/app >/dev/null 2>&1 || true
+    return 0
+}
+
 write_mode() {
     mode=$1
-    mkdir -p "$MODE_STORE" 2>/dev/null || return 1
-    printf '%s\n' "$mode" > "$HOT_SELECTED" || return 1
-    printf '%s\n' "$mode" > "$SELECTED" || return 1
+    if mode_store_on_device; then
+        mount_mode_store_rw || return 1
+        trap 'mount_mode_store_ro' 0 1 2 15
+    fi
+    mkdir -p "$MODE_STORE" 2>/dev/null || {
+        mount_mode_store_ro
+        return 1
+    }
+    printf '%s\n' "$mode" > "$HOT_SELECTED" || {
+        mount_mode_store_ro
+        return 1
+    }
+    printf '%s\n' "$mode" > "$SELECTED" || {
+        mount_mode_store_ro
+        return 1
+    }
     sync 2>/dev/null || true
+    mount_mode_store_ro
+    trap - 0 1 2 15
+    return 0
 }
 
 lock_acquire() {
