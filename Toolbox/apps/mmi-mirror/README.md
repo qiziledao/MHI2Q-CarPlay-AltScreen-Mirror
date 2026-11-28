@@ -1,6 +1,6 @@
 # MMI Mirror V2.2 / JAVA80 - Toolbox payload
 
-本目录是 V2.2 final-cleanup 的 SD 卡安装源。最终架构固定为：Java `ClusterStateController` 是 terminal1 / ctx80 的唯一 context writer；Native MMI 与 Native RGI 只负责像素输出。当前 payload 状态为 **WHEEL-ZOOM ARTIFACT VERIFIED / VEHICLE PENDING**。
+本目录是 V2.2 final-cleanup 的 SD 卡安装源。最终架构固定为：Java `ClusterStateController` 是 terminal1 / ctx80 的唯一 context writer；Native MMI 与 Native RGI 只负责像素输出。当前 payload 状态为 **MIRROR LOCAL IMAGE ZOOM OFFLINE VERIFIED / VEHICLE PENDING**。
 
 ## 1. Final ownership contract
 
@@ -52,6 +52,7 @@ Toolbox/apps/mmi-mirror/
   config.local.example
   scripts/
     start_mmi_mirror.sh
+    mmi_mirror_zoom_watch.sh
     bounded_log.sh
     restore_map.sh
 ```
@@ -61,11 +62,20 @@ Toolbox/apps/mmi-mirror/
 ```text
 mmi-mirror-display
 Size:   254715 bytes
-SHA256: 987CAB99FB79B5A45C7A63521805429022790031F98E4305B38233E87E8B3638
+SHA256: 680B0389D4C122C9B00F9BB59B19B2ED3BCE4C9C4380B90A05136CBAA8E1FA84
+Local zoom:
+  center-crop destination, viewport-clipped by OpenGL
+  wheel log: /tmp/mmi-mirror-wheel-zoom.log
+  state: /tmp/mmi-mirror-zoom.state (removed on launcher exit or CarPlay session end)
+  state log: /tmp/mmi-mirror-zoom.log
+  restart: Mirror renderer only, once after the input burst settles
+  steps: WHEEL_ZOOM_INPUT steps= field (fallback 1)
+  log bound: MMI_MIRROR_LOG_HARD_MAX_BYTES (default 524288)
+  verbose: off by default (MMI_MIRROR_VERBOSE=1)
 
 carplay_hook-unified.jar
-Size:   209368 bytes
-SHA256: 147EFE8D8BE17B51790408075911BDADB3AFAEC5C25E818248A1FE7C4D9ED6D3
+Size:   209661 bytes
+SHA256: 77C49FB42BDE6EA4ADCF3F862E343D41ADB8F94153BAA2A573EAB0B9BC9C24EA
 V6 patch: MMI native config menu with automatic runtime apply, RGI pack controls
          and second-screen startup-logo controls
          (V6_CONFIG_UI_V5_AUDI_NEON)
@@ -151,6 +161,9 @@ Green Menu 的 `AutoStart ON/OFF` 管理 `/etc/boot/startup.sh` 中独立的 BEG
 
 ```text
 mmi-mirror-display.log (+ .1)
+mmi-mirror-zoom.log
+mmi-mirror-zoom.state
+mmi-mirror-wheel-zoom.log
 mmi-mirror-controller.started
 mmi-mirror-controller.log
 mmi-mirror-hmi.state

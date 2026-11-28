@@ -2,6 +2,8 @@
 # Compile the V6 MMI settings classes and inject them into the two V6 HMI JARs.
 # The existing hook classes are preserved byte-for-byte.
 set -eu
+TZ=UTC
+export TZ
 
 ROOT=${1:-}
 if [ -z "$ROOT" ]; then
@@ -24,9 +26,11 @@ else
     trap '[ "$CLEAN_BUILD" = 0 ] || rm -rf "$BUILD"' EXIT HUP INT TERM
 fi
 CLASSDIR="$BUILD/classes"
-ASM_CP=$HOME/AI/mib2q-carplay-rgi/toolchain/java/asm-9.7.jar:$HOME/AI/mib2q-carplay-rgi/toolchain/java/asm-tree-9.7.jar:$HOME/AI/mib2q-carplay-rgi/toolchain/java/asm-analysis-9.7.jar
+ASM_HOME=${ASM_HOME:-$HOME/AI/mib2q-carplay-rgi/toolchain/java}
+ASM_CP="$ASM_HOME/asm-9.7.jar:$ASM_HOME/asm-tree-9.7.jar:$ASM_HOME/asm-analysis-9.7.jar"
 
 [ -x "$JAVAC" ] || { echo "FAIL: javac not found: $JAVAC" >&2; exit 1; }
+[ -s "$ASM_HOME/asm-9.7.jar" ] || { echo "FAIL: ASM not found: $ASM_HOME" >&2; exit 1; }
 [ -s "$STOCK" ] || { echo "FAIL: stock jar not found: $STOCK" >&2; exit 1; }
 mkdir -p "$CLASSDIR"
 
@@ -64,6 +68,8 @@ inject() {
         "$JAR" xf "$target"
         cp -R "$CLASSDIR/." .
         rm -f "$target"
+        # Fixed mtimes keep the rebuilt JAR byte-identical across runs.
+        find . -exec touch -t 198001010000.00 {} +
         "$JAR" cf "$target" .
     )
     echo "Injected menu: $target"

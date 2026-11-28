@@ -34,6 +34,8 @@ OEM_GEOMETRY_HISTORY="$DEVICE_ROOT/tmp/carplay-oem-geometry.log"
 OEM_DISPLAYMANAGER_API="$DEVICE_ROOT/tmp/carplay-oem-displaymanager-read-api.log"
 WHEEL_ZOOM_EVENTS="$DEVICE_ROOT/tmp/mmi-mirror-wheel-zoom.events"
 WHEEL_ZOOM_LOG="$DEVICE_ROOT/tmp/mmi-mirror-wheel-zoom.log"
+MMI_ZOOM_LOG="$DEVICE_ROOT/tmp/mmi-mirror-zoom.log"
+MMI_ZOOM_STATE="$DEVICE_ROOT/tmp/mmi-mirror-zoom.state"
 MIRROR="$RUNTIME/bin/mirror"
 MIRROR_PID="$DEVICE_ROOT/tmp/altscreen_mirror.pid"
 MIRROR_LOG="$DEVICE_ROOT/tmp/altscreen_mirror.log"
@@ -228,6 +230,18 @@ if [ -f "$WHEEL_ZOOM_EVENTS" ]; then
     echo "WHEEL_ZOOM_EVENT_QUEUE_TAIL_END"
 else
     echo "WHEEL_ZOOM_EVENT_QUEUE=MISSING"
+fi
+if [ -f "$MMI_ZOOM_STATE" ]; then
+    echo "MMI_MIRROR_LOCAL_ZOOM_STATE=$(tail -n 1 "$MMI_ZOOM_STATE" 2>/dev/null || true)"
+else
+    echo "MMI_MIRROR_LOCAL_ZOOM_STATE=MISSING"
+fi
+if [ -f "$MMI_ZOOM_LOG" ]; then
+    echo "MMI_MIRROR_LOCAL_ZOOM_LOG_TAIL_BEGIN"
+    tail -n 40 "$MMI_ZOOM_LOG" 2>/dev/null || true
+    echo "MMI_MIRROR_LOCAL_ZOOM_LOG_TAIL_END"
+else
+    echo "MMI_MIRROR_LOCAL_ZOOM_LOG=MISSING"
 fi
 
 # OEM layout observer is intentionally diagnostic-only in this branch.

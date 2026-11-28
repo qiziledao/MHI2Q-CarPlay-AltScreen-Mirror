@@ -119,6 +119,7 @@ archive_stale_details
 
 
 size(){ n=$(wc -c < "$1" 2>/dev/null || echo 0); set -- $n; echo "${1:-0}"; }
+txn_now(){ date +%s 2>/dev/null | awk '{print $1+0}'; }
 same(){ [ -f "$1" ] && [ -f "$2" ] && [ "$(size "$1")" = "$(size "$2")" ] && [ "$(cksum < "$1")" = "$(cksum < "$2")" ]; }
 find_startup(){ for f in "$(p /mnt/system/etc/boot/startup.sh)" "$(p /etc/boot/startup.sh)"; do [ -f "$f" ] && { echo "$f"; return 0; }; done; return 1; }
 
@@ -258,11 +259,39 @@ copy_snapshot_tree(){
 }
 snap_dir(){
   src=$1; name=$2; dst="$TXN/dirs/$name"
+  snap_start=$(txn_now)
+  snap_dir_body "$src" "$name" "$dst"
+  snap_rc=$?
+  snap_end=$(txn_now)
+  if [ "$snap_start" -gt 0 ] && [ "$snap_end" -ge "$snap_start" ]; then
+    log "SNAPSHOT_DIR=TIMING name=$name rc=$snap_rc elapsed=$((snap_end - snap_start))s"
+  fi
+  return "$snap_rc"
+}
+snap_dir_body(){
+  src=$1; name=$2; dst=$3
   if [ -d "$src" ]; then
     ensure_dirs "$dst" || { log "SNAPSHOT_DIR=FAIL name=$name step=mkdir"; return 1; }
     copy_snapshot_tree "$src" "$dst" || { log "SNAPSHOT_DIR=FAIL name=$name step=copy"; return 1; }
-    same_dir_exact "$src" "$dst" || { log "SNAPSHOT_DIR=FAIL name=$name step=compare"; return 1; }
-    dir_manifest "$dst" "$TXN/meta/$name.manifest" || { log "SNAPSHOT_DIR=FAIL name=$name step=manifest"; return 1; }
+    # The destination manifest is also the snapshot manifest, so one pass over
+    # each side is enough; the extra destination pass cost seconds on big SD
+    # backup trees.
+    dir_manifest "$src" "$TXN/meta/$name.source" || {
+      rm -f "$TXN/meta/$name.source" 2>/dev/null || true
+      log "SNAPSHOT_DIR=FAIL name=$name step=source_manifest"
+      return 1
+    }
+    dir_manifest "$dst" "$TXN/meta/$name.manifest" || {
+      rm -f "$TXN/meta/$name.source" 2>/dev/null || true
+      log "SNAPSHOT_DIR=FAIL name=$name step=manifest"
+      return 1
+    }
+    if ! cmp -s "$TXN/meta/$name.source" "$TXN/meta/$name.manifest"; then
+      rm -f "$TXN/meta/$name.source" "$TXN/meta/$name.manifest" 2>/dev/null || true
+      log "SNAPSHOT_DIR=FAIL name=$name step=compare"
+      return 1
+    fi
+    rm -f "$TXN/meta/$name.source" 2>/dev/null || true
     touch "$TXN/dirs/$name.present"
   else
     touch "$TXN/dirs/$name.absent"
@@ -348,7 +377,12 @@ validate_device_identity(){
 }
 
 validate_snapshot(){
+  v_start=$(txn_now)
   validate_device_identity || return 1
+  v_end=$(txn_now)
+  if [ "$v_start" -gt 0 ] && [ "$v_end" -ge "$v_start" ]; then
+    log "SNAPSHOT_IDENTITY_VALIDATE=TIMING elapsed=$((v_end - v_start))s"
+  fi
   s=$(cat "$TXN/startup.path" 2>/dev/null || true)
   case "$s" in
     "$(p /mnt/system/etc/boot/startup.sh)"|"$(p /etc/boot/startup.sh)") ;;
@@ -410,7 +444,12 @@ snapshot(){
   rm -rf "$TXN" 2>/dev/null || return 1
   ensure_dirs "$TXN/files" "$TXN/dirs" "$TXN/meta" || return 1
   printf '%s\n' 3 > "$TXN/FORMAT" || return 1
+  id_start=$(txn_now)
   snapshot_device_identity || return 1
+  id_end=$(txn_now)
+  if [ "$id_start" -gt 0 ] && [ "$id_end" -ge "$id_start" ]; then
+    log "SNAPSHOT_IDENTITY=TIMING elapsed=$((id_end - id_start))s"
+  fi
 
   STARTUP=$(find_startup) || { log "INSTALL=REFUSED reason=STARTUP_NOT_FOUND production_changed=NO"; return 1; }
   printf '%s\n' "$STARTUP" > "$TXN/startup.path" || return 1

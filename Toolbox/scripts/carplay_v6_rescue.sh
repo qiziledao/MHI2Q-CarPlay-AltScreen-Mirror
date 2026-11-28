@@ -28,6 +28,7 @@ if [ ! -f "$ARMED" ]; then
     echo " RESCUE IS ARMED - NOTHING CHANGED YET"
     echo " Press 'RESCUE - restore factory CarPlay'"
     echo " one more time to begin restoration."
+    echo " Keep the same SD card inserted; it holds the trusted backup."
     echo " Rebooting cancels this confirmation."
     echo "=============================================="
     exit 0
@@ -35,5 +36,7 @@ fi
 
 rm -f "$ARMED" 2>/dev/null || true
 echo "RESCUE CONFIRMED. Starting factory restore..."
+echo "Keep the SD card inserted and do not cut power."
+echo "When RESULT: SUCCESS appears, fully reboot the head unit."
 exec env V6_VOLUME="$V6_RESCUE_VOLUME" V6_RESTORE_REASON="green_menu_rescue_double_press" \
     /bin/sh "$V6_RESCUE_VOLUME/Toolbox/scripts/carplay_v6_restore_engine.sh"

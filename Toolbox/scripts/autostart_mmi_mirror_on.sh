@@ -3,10 +3,17 @@
 
 export PATH=/proc/boot:/bin:/usr/bin:/usr/sbin:/sbin:/mnt/app/armle/bin:/mnt/app/armle/usr/bin:$PATH
 
+if [ "${MMI_AUTOSTART_IGNORE_TERM:-0}" = 1 ]; then
+    trap '' 1 2 15
+fi
+
 case "$0" in */*) BASE="$0" ;; *) BASE=$(command -v "$0" 2>/dev/null || echo "$0") ;; esac
 case "$BASE" in /*) ;; *) BASE=$(CDPATH= cd -P -- "$(dirname -- "$BASE")" && pwd -P)/${BASE##*/} ;; esac
 SCRIPTDIR=$(CDPATH= cd -P -- "$(dirname -- "$BASE")" && pwd -P)
-. "${SCRIPTDIR}/util_info.sh"
+VERSION_FILE="/net/rcc/dev/shmem/version.txt"
+VERSION=$(grep 'Current train' "$VERSION_FILE" 2>/dev/null | tail -1 |
+    sed 's/Current train = //g' | sed -e 's|["'\'']||g' | sed 's/\r//')
+[ -n "${VERSION:-}" ] || VERSION=unknown
 . "${SCRIPTDIR}/util_mountsd.sh"
 [ -n "${VOLUME:-}" ] || { echo "No SD-card found"; exit 1; }
 
@@ -56,6 +63,24 @@ remove_boot_block_best_effort() {
     mount -ur /mnt/system 2>/dev/null
 }
 
+cat > "${BOOT_BLOCK}" <<'EOF'
+# MMI MIRROR V2.2 AUTOSTART BEGIN
+(
+    N=0
+    while [ "$N" -lt 120 ]; do
+        if [ -f /mnt/app/eso/hmi/engdefs/scripts/mqb/.mmi_mirror_autostart ] && \
+           [ -f /mnt/app/eso/hmi/engdefs/scripts/mqb/autostart_mmi_mirror_boot.sh ]; then
+            /bin/sh /mnt/app/eso/hmi/engdefs/scripts/mqb/autostart_mmi_mirror_boot.sh
+            exit $?
+        fi
+        /bin/sleep 1
+        N=$((N + 1))
+    done
+    echo "MMI Mirror AutoStart bootstrap timed out waiting for /mnt/app"
+) >/tmp/mmi-mirror-autostart-bootstrap.log 2>&1 &
+# MMI MIRROR V2.2 AUTOSTART END
+EOF
+
 if [ ! -f "${STARTUP_BACKUP}" ]; then
     cp "${STARTUP}" "${STARTUP_BACKUP}" || {
         write_status "FAILED" "Could not back up startup.sh"
@@ -63,6 +88,31 @@ if [ ! -f "${STARTUP_BACKUP}" ]; then
         exit 1
     }
 fi
+
+# Updating the installed MMI runtime must not rewrite an already-correct boot
+# block. On QNX a repeated GEM termination signal during this edit is ordinary
+# enough to interrupt the whole transaction, even though no boot edit is needed.
+BLOCK_COUNT=$(grep -cF "${BEGIN_MARK}" "${STARTUP}" 2>/dev/null)
+ANCHOR_LINE=$(grep -nF "${BOOT_ANCHOR}" "${STARTUP}" 2>/dev/null | head -1 | cut -d: -f1)
+BLOCK_LINE=$(grep -nF "${BEGIN_MARK}" "${STARTUP}" 2>/dev/null | head -1 | cut -d: -f1)
+case "${ANCHOR_LINE}:${BLOCK_LINE}" in
+    *[!0-9:]*|:|*:) LOCATION_OK=0 ;;
+    *) [ "${BLOCK_LINE}" -gt "${ANCHOR_LINE}" ] && LOCATION_OK=1 || LOCATION_OK=0 ;;
+esac
+CURRENT_BLOCK="/tmp/mmi_mirror_autostart.current.$$"
+awk '
+    /# MMI MIRROR V2.2 AUTOSTART BEGIN/ { capture=1 }
+    capture { print }
+    /# MMI MIRROR V2.2 AUTOSTART END/ { exit }
+' "${STARTUP}" > "${CURRENT_BLOCK}" 2>/dev/null || true
+if [ -f "${MARKER}" ] && [ "${BLOCK_COUNT}" = "1" ] &&
+   [ "${LOCATION_OK}" -eq 1 ] && cmp -s "${BOOT_BLOCK}" "${CURRENT_BLOCK}"; then
+    rm -f "${CURRENT_BLOCK}" "${BOOT_BLOCK}" 2>/dev/null || true
+    write_status "ENABLED" "Verified existing boot hook; no startup.sh rewrite needed"
+    echo "MMI Mirror V2.2 AutoStart ON: already enabled and verified; nothing changed."
+    exit 0
+fi
+rm -f "${CURRENT_BLOCK}" 2>/dev/null || true
 
 mount -uw /mnt/system 2>/dev/null || {
     write_status "FAILED" "Could not mount /mnt/system read-write"
@@ -85,24 +135,6 @@ if [ "${ANCHOR_COUNT}" != "1" ]; then
     echo "Expected exactly one '${BOOT_ANCHOR}' anchor; refusing an unsafe startup.sh edit."
     exit 1
 fi
-
-cat > "${BOOT_BLOCK}" <<'EOF'
-# MMI MIRROR V2.2 AUTOSTART BEGIN
-(
-    N=0
-    while [ "$N" -lt 120 ]; do
-        if [ -f /mnt/app/eso/hmi/engdefs/scripts/mqb/.mmi_mirror_autostart ] && \
-           [ -f /mnt/app/eso/hmi/engdefs/scripts/mqb/autostart_mmi_mirror_boot.sh ]; then
-            /bin/sh /mnt/app/eso/hmi/engdefs/scripts/mqb/autostart_mmi_mirror_boot.sh
-            exit $?
-        fi
-        /bin/sleep 1
-        N=$((N + 1))
-    done
-    echo "MMI Mirror AutoStart bootstrap timed out waiting for /mnt/app"
-) >/tmp/mmi-mirror-autostart-bootstrap.log 2>&1 &
-# MMI MIRROR V2.2 AUTOSTART END
-EOF
 
 sed -i "/# DCIVIDEO: Kombi Map/r ${BOOT_BLOCK}" "${STARTUP}" || {
     rm -f "${BOOT_BLOCK}"

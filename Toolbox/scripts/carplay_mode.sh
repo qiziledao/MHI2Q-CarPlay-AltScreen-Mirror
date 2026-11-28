@@ -10,6 +10,10 @@ set -u
 PATH=${PATH:+$PATH:}/proc/boot:/armle/bin:/armle/scripts:/bin:/usr/bin:/usr/sbin:/sbin:/mnt/app/armle/bin:/mnt/app/armle/sbin:/mnt/app/armle/usr/bin:/mnt/app/armle/usr/sbin:/eso/bin:/eso/bin/apps
 export PATH
 
+if [ "${CARPLAY_MODE_IGNORE_TERM:-0}" = 1 ]; then
+    trap '' 1 2 15
+fi
+
 CPV6_TESTING=${CARPLAY_MODE_TESTING:-0}
 CPV6_ROOT=${CARPLAY_MODE_ROOT:-}
 CPV6_VOLUME=${CARPLAY_MODE_VOLUME:-}

@@ -18,6 +18,13 @@ case_dir=""
 case_name=""
 
 cleanup_case() {
+    if [ -n "$case_dir" ] && [ -s "$case_dir/mirror-launcher.pid" ]; then
+        test_pid=$(cat "$case_dir/mirror-launcher.pid" 2>/dev/null || true)
+        case "$test_pid" in
+            ''|*[!0-9]*) ;;
+            *) kill -TERM "$test_pid" 2>/dev/null || true ;;
+        esac
+    fi
     if [ -n "$case_dir" ] && [ -s "$case_dir/prefix/tmp/altscreen_stream_supervisor.pid" ]; then
         test_pid=$(cat "$case_dir/prefix/tmp/altscreen_stream_supervisor.pid" 2>/dev/null || true)
         case "$test_pid" in
@@ -532,9 +539,15 @@ if [ "$mirror_rc" -eq 0 ] && [ "$alt_rc" -eq 0 ] &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "V6 INSTALL SUCCESS" &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "V6_INSTALL_OK=YES version=6.1" &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "build=\$CPV6_BUILD_ID" &&
-   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "6.1.0-official" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "6.1.1-mirror-zoom-rc4" &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "V6_INSTALL_OK=PENDING" &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "cpv6_mark_success" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "FINALIZE_SIGNAL_POLICY=IGNORE_CANCEL_AND_TIMEOUT" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_restore_engine.sh" "recovery_signal_policy IGNORE" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/autostart_mmi_mirror_on.sh" "already enabled and verified; nothing changed" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/autostart_mmi_mirror_on.sh" 'cmp -s "${BOOT_BLOCK}" "${CURRENT_BLOCK}"' &&
+   assert_not_contains "$PACKAGE/Toolbox/scripts/autostart_mmi_mirror_on.sh" "util_info.sh" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "PROGRESS=COPYING_DIRECT_DISPLAY" &&
    assert_not_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" \
        '>> "$CPV6_STATE/V6-INSTALL-STATE.txt"' &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_hot_mode.sh" "mount_mode_store_rw" &&
@@ -588,6 +601,268 @@ if [ "$magic_ok" = 1 ]; then
     ok
 else
     bad "a packaged second-screen binary modified the attested executable core"
+fi
+
+begin_case "MMI Mirror wheel events drive a local image zoom crop"
+mirror_bin="$PACKAGE/Toolbox/apps/mmi-mirror/mmi-mirror-display"
+mirror_runner="$PACKAGE/Toolbox/apps/mmi-mirror/scripts/start_mmi_mirror.sh"
+zoom_watcher="$PACKAGE/Toolbox/apps/mmi-mirror/scripts/mmi_mirror_zoom_watch.sh"
+zoom_ok=1
+for offset in 0x4e18 0x4e5c 0x4e80 0x5bd4 0x5bdc 0x5be8 0x5bf4; do
+    [ "$(xxd -p -s "$offset" -l 4 "$mirror_bin")" = "0000a0e1" ] || zoom_ok=0
+done
+assert_contains "$mirror_runner" "mmi_mirror_zoom_watch.sh" || zoom_ok=0
+assert_contains "$mirror_runner" "scaled_value" || zoom_ok=0
+assert_contains "$mirror_runner" "ZOOM_RESTART" || zoom_ok=0
+assert_contains "$mirror_runner" "PENDING_ZOOM" || zoom_ok=0
+assert_contains "$mirror_runner" "LOG_HARD_MAX_BYTES" || zoom_ok=0
+assert_contains "$mirror_runner" "MMI_MIRROR_VERBOSE" || zoom_ok=0
+assert_contains "$zoom_watcher" "steps=[0-9]" || zoom_ok=0
+assert_contains "$zoom_watcher" "WHEEL_LIFECYCLE" || zoom_ok=0
+assert_contains "$zoom_watcher" "MMI_MIRROR_ZOOM_CHUNK" || zoom_ok=0
+if [ "$zoom_ok" = 1 ] && sh -n "$zoom_watcher"; then
+    zoom_dir="$case_dir/zoom-watch"
+    mkdir -p "$zoom_dir"
+    : > "$zoom_dir/wheel.log"
+    printf 'scale=1.000\n' > "$zoom_dir/state"
+    MMI_MIRROR_WHEEL_LOG="$zoom_dir/wheel.log" \
+    MMI_MIRROR_ZOOM_STATE="$zoom_dir/state" \
+    MMI_MIRROR_ZOOM_RESTART="$zoom_dir/restart" \
+    MMI_MIRROR_ZOOM_STOP="$zoom_dir/stop" \
+        /bin/sh "$zoom_watcher" > "$case_dir/zoom-watch.txt" 2>&1 &
+    zoom_pid=$!
+    sleep 2
+    printf '%s\n' \
+        'WHEEL_ZOOM_INPUT magnification=15 delta=-1 action=ZOOM_IN' \
+        'WHEEL_ZOOM_INPUT magnification=16 delta=1 action=ZOOM_OUT' \
+        'WHEEL_ZOOM_INPUT magnification=17 delta=1 action=ZOOM_OUT' \
+        >> "$zoom_dir/wheel.log"
+    sleep 2
+    [ "$(sed -n 's/^scale=//p' "$zoom_dir/state")" = "0.960" ] || zoom_ok=0
+    printf '%s\n' \
+        'WHEEL_ZOOM_INPUT magnification=14 delta=-3 action=ZOOM_IN steps=3' \
+        >> "$zoom_dir/wheel.log"
+    sleep 2
+    [ "$(sed -n 's/^scale=//p' "$zoom_dir/state")" = "1.080" ] || zoom_ok=0
+    printf '%s\n' \
+        'WHEEL_ZOOM_INPUT magnification=30 delta=20 action=ZOOM_OUT steps=20' \
+        >> "$zoom_dir/wheel.log"
+    sleep 2
+    [ "$(sed -n 's/^scale=//p' "$zoom_dir/state")" = "0.650" ] || zoom_ok=0
+    printf '%s\n' \
+        'WHEEL_LIFECYCLE carplay_session=0 action=OBSERVE_ONLY' \
+        >> "$zoom_dir/wheel.log"
+    sleep 2
+    [ "$(sed -n 's/^scale=//p' "$zoom_dir/state")" = "1.000" ] || zoom_ok=0
+    printf '%s\n' \
+        'WHEEL_LIFECYCLE carplay_session=1 action=OBSERVE_ONLY' \
+        'WHEEL_ZOOM_INPUT magnification=15 delta=-1 action=ZOOM_IN steps=1' \
+        >> "$zoom_dir/wheel.log"
+    sleep 2
+    [ "$(sed -n 's/^scale=//p' "$zoom_dir/state")" = "1.040" ] || zoom_ok=0
+    : > "$zoom_dir/stop"
+    wait "$zoom_pid" 2>/dev/null || true
+    if [ "$zoom_ok" = 1 ]; then
+        ok
+    else
+        bad "MMI Mirror local zoom did not translate wheel events"
+    fi
+else
+    bad "MMI Mirror local zoom hooks are missing"
+fi
+
+begin_case "Mirror launcher applies wheel zoom once and cleans up"
+zoom_runtime="$case_dir/mirror-runtime"
+zoom_tmp="$case_dir/mirror-tmp"
+mkdir -p "$zoom_runtime/scripts" "$zoom_tmp"
+cp "$PACKAGE/Toolbox/apps/mmi-mirror/scripts/start_mmi_mirror.sh" "$zoom_runtime/scripts/"
+cp "$PACKAGE/Toolbox/apps/mmi-mirror/scripts/mmi_mirror_zoom_watch.sh" "$zoom_runtime/scripts/"
+cp "$PACKAGE/Toolbox/apps/mmi-mirror/scripts/bounded_log.sh" "$zoom_runtime/scripts/"
+printf '%s\n' \
+    'MMI_CLASSIC_FULL_SCALE=0.940' \
+    'MMI_CLASSIC_SMALL_SCALE=0.940' \
+    'MMI_SPORT_FULL_SCALE=0.940' \
+    'MMI_SPORT_SMALL_SCALE=0.940' > "$zoom_runtime/config.local"
+fake_bin="$case_dir/fake-mirror-display"
+printf '%s\n' \
+    '#!/bin/sh' \
+    'echo "$$ $*" >> "$MIRROR_ARGS_LOG"' \
+    "trap 'exit 0' TERM INT" \
+    'while :; do sleep 1; done' > "$fake_bin"
+chmod 755 "$fake_bin"
+: > "$zoom_tmp/wheel.log"
+printf 'scale=1.000\n' > "$zoom_tmp/state"
+MIRROR_ARGS_LOG="$zoom_tmp/args.log" \
+MMI_MIRROR_BIN="$fake_bin" \
+MMI_MIRROR_LOG="$zoom_tmp/display.log" \
+MMI_MIRROR_ZOOM_STATE="$zoom_tmp/state" \
+MMI_MIRROR_ZOOM_RESTART="$zoom_tmp/restart" \
+MMI_MIRROR_ZOOM_STOP="$zoom_tmp/stop" \
+MMI_MIRROR_ZOOM_LOG="$zoom_tmp/zoom.log" \
+MMI_MIRROR_WHEEL_LOG="$zoom_tmp/wheel.log" \
+    /bin/sh "$zoom_runtime/scripts/start_mmi_mirror.sh" > "$zoom_tmp/launcher.txt" 2>&1 &
+mirror_launcher_pid=$!
+echo "$mirror_launcher_pid" > "$case_dir/mirror-launcher.pid"
+zoom_launcher_ok=1
+attempt=0
+while [ "$attempt" -lt 40 ] && [ ! -s "$zoom_tmp/args.log" ]; do
+    sleep 0.1
+    attempt=$((attempt + 1))
+done
+[ -s "$zoom_tmp/args.log" ] || zoom_launcher_ok=0
+printf '%s\n' \
+    'WHEEL_ZOOM_INPUT magnification=15 delta=-1 action=ZOOM_IN' \
+    'WHEEL_ZOOM_INPUT magnification=14 delta=-1 action=ZOOM_IN' \
+    'WHEEL_ZOOM_INPUT magnification=13 delta=-1 action=ZOOM_IN' \
+    'WHEEL_ZOOM_INPUT magnification=12 delta=-1 action=ZOOM_IN' \
+    'WHEEL_ZOOM_INPUT magnification=11 delta=-1 action=ZOOM_IN' \
+    'WHEEL_ZOOM_INPUT magnification=10 delta=-1 action=ZOOM_IN' \
+    >> "$zoom_tmp/wheel.log"
+attempt=0
+while [ "$attempt" -lt 120 ]; do
+    zoom_scale=$(sed -n 's/^scale=//p' "$zoom_tmp/state" 2>/dev/null | tail -n 1)
+    zoom_starts=$(wc -l < "$zoom_tmp/args.log" 2>/dev/null | awk '{print $1+0}')
+    [ "$zoom_scale" = "1.240" ] && [ "${zoom_starts:-0}" -ge 2 ] && break
+    sleep 0.1
+    attempt=$((attempt + 1))
+done
+zoom_scale=$(sed -n 's/^scale=//p' "$zoom_tmp/state" 2>/dev/null | tail -n 1)
+zoom_starts=$(wc -l < "$zoom_tmp/args.log" 2>/dev/null | awk '{print $1+0}')
+[ "$zoom_scale" = "1.240" ] || zoom_launcher_ok=0
+[ "${zoom_starts:-0}" -ge 2 ] || zoom_launcher_ok=0
+grep -F -- '--classic-full-scale 1.166' "$zoom_tmp/args.log" >/dev/null 2>&1 ||
+    zoom_launcher_ok=0
+grep -F -- '--verbose' "$zoom_tmp/args.log" >/dev/null 2>&1 && zoom_launcher_ok=0
+grep -F -- 'zoom_restart_policy=debounced_after_input_settles' "$zoom_tmp/display.log" >/dev/null 2>&1 ||
+    zoom_launcher_ok=0
+kill -TERM "$mirror_launcher_pid" 2>/dev/null || true
+wait "$mirror_launcher_pid" 2>/dev/null || true
+rm -f "$case_dir/mirror-launcher.pid"
+attempt=0
+state_gone=0
+while [ "$attempt" -lt 30 ]; do
+    [ ! -f "$zoom_tmp/state" ] && { state_gone=1; break; }
+    sleep 0.1
+    attempt=$((attempt + 1))
+done
+[ "$state_gone" = 1 ] || zoom_launcher_ok=0
+attempt=0
+alive=1
+while [ "$attempt" -lt 30 ]; do
+    alive=0
+    while read -r old_pid _; do
+        case "$old_pid" in
+            ''|*[!0-9]*) continue ;;
+        esac
+        kill -0 "$old_pid" 2>/dev/null && alive=1
+    done < "$zoom_tmp/args.log"
+    [ "$alive" -eq 0 ] && break
+    sleep 0.1
+    attempt=$((attempt + 1))
+done
+[ "${alive:-1}" -eq 0 ] || zoom_launcher_ok=0
+if pgrep -f "$zoom_runtime/scripts/mmi_mirror_zoom_watch.sh" >/dev/null 2>&1; then
+    zoom_launcher_ok=0
+fi
+if [ "$zoom_launcher_ok" = 1 ]; then
+    ok
+else
+    bad "Mirror launcher zoom/restart/cleanup simulation failed"
+fi
+
+begin_case "Wheel zoom bridge emits OEM steps"
+bridge_jar="$PACKAGE/Toolbox/apps/mmi-mirror/carplay_hook-unified.jar"
+bridge_test="$PACKAGE/Toolbox/carplay_alt_screen/hmi/wheel-zoom/test"
+bridge_classes="$case_dir/bridge-classes"
+mkdir -p "$bridge_classes"
+bridge_ok=0
+if command -v javac >/dev/null 2>&1 && command -v java >/dev/null 2>&1 &&
+   javac -encoding UTF-8 -source 8 -target 8 -cp "$bridge_jar" -d "$bridge_classes" \
+       "$bridge_test/stubs/com/luka/carplay/cluster/ClusterStateController.java" \
+       "$bridge_test/MirrorWheelZoomBridgeTest.java" > "$case_dir/bridge-build.txt" 2>&1 &&
+   java -cp "$bridge_classes:$bridge_jar" MirrorWheelZoomBridgeTest > "$case_dir/bridge-run.txt" 2>&1 &&
+   grep -q 'MIRROR_WHEEL_ZOOM_SMOKE=PASS' "$case_dir/bridge-run.txt"; then
+    bridge_ok=1
+fi
+if [ "$bridge_ok" = 1 ]; then
+    ok
+else
+    bad "wheel zoom bridge smoke test failed"
+fi
+
+begin_case "Mirror launcher bounds an oversized renderer log"
+cap_runtime="$case_dir/mirror-cap-runtime"
+cap_tmp="$case_dir/mirror-cap-tmp"
+mkdir -p "$cap_runtime/scripts" "$cap_tmp"
+cp "$PACKAGE/Toolbox/apps/mmi-mirror/scripts/start_mmi_mirror.sh" "$cap_runtime/scripts/"
+cp "$PACKAGE/Toolbox/apps/mmi-mirror/scripts/mmi_mirror_zoom_watch.sh" "$cap_runtime/scripts/"
+cp "$PACKAGE/Toolbox/apps/mmi-mirror/scripts/bounded_log.sh" "$cap_runtime/scripts/"
+printf '%s\n' \
+    'MMI_CLASSIC_FULL_SCALE=0.940' \
+    'MMI_CLASSIC_SMALL_SCALE=0.940' \
+    'MMI_SPORT_FULL_SCALE=0.940' \
+    'MMI_SPORT_SMALL_SCALE=0.940' > "$cap_runtime/config.local"
+cap_bin="$case_dir/fake-cap-display"
+printf '%s\n' \
+    '#!/bin/sh' \
+    'echo "$$ $*" >> "$CAP_ARGS_LOG"' \
+    "trap 'exit 0' TERM INT" \
+    'while :; do' \
+    '  yes X | head -c 20000' \
+    '  sleep 1' \
+    'done' > "$cap_bin"
+chmod 755 "$cap_bin"
+: > "$cap_tmp/wheel.log"
+printf 'scale=1.000\n' > "$cap_tmp/state"
+CAP_ARGS_LOG="$cap_tmp/args.log" \
+MMI_MIRROR_BIN="$cap_bin" \
+MMI_MIRROR_LOG="$cap_tmp/display.log" \
+MMI_MIRROR_LOG_HARD_MAX_BYTES=16384 \
+MMI_MIRROR_ZOOM_STATE="$cap_tmp/state" \
+MMI_MIRROR_ZOOM_RESTART="$cap_tmp/restart" \
+MMI_MIRROR_ZOOM_STOP="$cap_tmp/stop" \
+MMI_MIRROR_ZOOM_LOG="$cap_tmp/zoom.log" \
+MMI_MIRROR_WHEEL_LOG="$cap_tmp/wheel.log" \
+    /bin/sh "$cap_runtime/scripts/start_mmi_mirror.sh" > "$cap_tmp/launcher.txt" 2>&1 &
+cap_pid=$!
+echo "$cap_pid" > "$case_dir/mirror-launcher.pid"
+cap_ok=1
+attempt=0
+while [ "$attempt" -lt 120 ]; do
+    if [ -f "$cap_tmp/args.log" ]; then
+        cap_starts=$(wc -l < "$cap_tmp/args.log" 2>/dev/null | awk '{print $1+0}')
+        [ "${cap_starts:-0}" -ge 2 ] && [ -f "$cap_tmp/display.log.1" ] && break
+    fi
+    sleep 0.1
+    attempt=$((attempt + 1))
+done
+cap_starts=$(wc -l < "$cap_tmp/args.log" 2>/dev/null | awk '{print $1+0}')
+[ "${cap_starts:-0}" -ge 2 ] || cap_ok=0
+[ -f "$cap_tmp/display.log.1" ] || cap_ok=0
+kill -TERM "$cap_pid" 2>/dev/null || true
+wait "$cap_pid" 2>/dev/null || true
+rm -f "$case_dir/mirror-launcher.pid"
+attempt=0
+cap_alive=1
+while [ "$attempt" -lt 30 ]; do
+    cap_alive=0
+    if [ -f "$cap_tmp/args.log" ]; then
+        while read -r old_pid _; do
+            case "$old_pid" in
+                ''|*[!0-9]*) continue ;;
+            esac
+            kill -0 "$old_pid" 2>/dev/null && cap_alive=1
+        done < "$cap_tmp/args.log"
+    fi
+    [ "$cap_alive" -eq 0 ] && break
+    sleep 0.1
+    attempt=$((attempt + 1))
+done
+[ "${cap_alive:-1}" -eq 0 ] || cap_ok=0
+if [ "$cap_ok" = 1 ]; then
+    ok
+else
+    bad "mirror launcher did not bound an oversized log"
 fi
 
 begin_case "custom_pack=auto selects pack; off falls back to builtin"
@@ -940,7 +1215,7 @@ fi
 
 begin_case "Native menu failures fall back without removing Phone"
 menu_ui="$PACKAGE/Toolbox/carplay_alt_screen/hmi/config-ui/src/com/luka/carplay/connectivity/CarPlayConfigUi.java"
-menu_stock=$HOME/AI/mib2q-carplay-rgi/java_stock/CN_MU1003_lsd.jar
+menu_stock=${MIB2Q_STOCK_JAR:-$HOME/AI/mib2q-carplay-rgi/java_stock/CN_MU1003_lsd.jar}
 menu_jar="$PACKAGE/Toolbox/carplay_alt_screen/hmi/carplay_hook-basevideo3.jar"
 menu_test_dir="$case_dir/menu-test-classes"
 mkdir -p "$menu_test_dir"
@@ -971,7 +1246,7 @@ if assert_contains "$menu_ui" 'newBank:fallback=' &&
    [ "$menu_test_ok" = 1 ]; then
     ok
 else
-    bad "native menu boundary/fallback test failed; run MenuBankTest and UiContractTest"
+    bad "native menu boundary/fallback test failed; run MenuBankTest and UiContractTest (set MIB2Q_STOCK_JAR if the stock LSD jar is elsewhere)"
 fi
 
 begin_case "Boot diagnostics retain native-menu injection status"

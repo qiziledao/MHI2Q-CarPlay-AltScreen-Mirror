@@ -166,6 +166,12 @@ select_controller_log_source() {
 select_wheel_log_source() {
     printf '%s\n' "$ROOT/tmp/mmi-mirror-wheel-zoom.log"
 }
+select_mmi_zoom_log_source() {
+    printf '%s\n' "$ROOT/tmp/mmi-mirror-zoom.log"
+}
+select_mmi_zoom_state_source() {
+    printf '%s\n' "$ROOT/tmp/mmi-mirror-zoom.state"
+}
 select_wheel_events_source() {
     printf '%s\n' "$ROOT/tmp/mmi-mirror-wheel-zoom.events"
 }
@@ -524,6 +530,7 @@ run_flat_plaintext() {
     flat_mirror_autostart_offset=$(flat_read_cursor "${CURSOR_PREFIX}_mirror-autostart.offset")
     flat_controller_offset=$(flat_read_cursor "${CURSOR_PREFIX}_controller.offset")
     flat_wheel_log_offset=$(flat_read_cursor "${CURSOR_PREFIX}_wheel-log.offset")
+    flat_mmi_zoom_offset=$(flat_read_cursor "${CURSOR_PREFIX}_mmi-zoom.offset")
     flat_carplay_hook_offset=$(flat_read_cursor "${CURSOR_PREFIX}_carplay-hook.offset")
     flat_carplay_trace_offset=$(flat_read_cursor "${CURSOR_PREFIX}_carplay-trace.offset")
     flat_rgi_offset=$(flat_read_cursor "${CURSOR_PREFIX}_rgi.offset")
@@ -546,6 +553,18 @@ run_flat_plaintext() {
         flat_mirror_autostart_offset=$(flat_capture_delta "$(select_mirror_autostart_source)" "$flat_mirror_autostart_offset" "$FLAT_DEST/streams/mirror_autostart.log" "${FLAT_PREFIX}_mirror_autostart.chunk" "${CURSOR_PREFIX}_mirror-autostart.offset")
         flat_controller_offset=$(flat_capture_delta "$(select_controller_log_source)" "$flat_controller_offset" "$FLAT_DEST/streams/mmi-mirror-controller.log" "${FLAT_PREFIX}_controller.chunk" "${CURSOR_PREFIX}_controller.offset")
         flat_wheel_log_offset=$(flat_capture_delta "$(select_wheel_log_source)" "$flat_wheel_log_offset" "$FLAT_DEST/streams/mmi-mirror-wheel-zoom.log" "${FLAT_PREFIX}_wheel_log.chunk" "${CURSOR_PREFIX}_wheel-log.offset")
+        flat_mmi_zoom_offset=$(flat_capture_delta "$(select_mmi_zoom_log_source)" "$flat_mmi_zoom_offset" "$FLAT_DEST/streams/mmi-mirror-zoom.log" "${FLAT_PREFIX}_mmi_zoom.chunk" "${CURSOR_PREFIX}_mmi-zoom.offset")
+        # The zoom factor is an atomically replaced single-line state, not an
+        # append-only log, so snapshot it directly each tick.
+        mmi_zoom_state_source=$(select_mmi_zoom_state_source)
+        if [ -f "$mmi_zoom_state_source" ]; then
+            if cp "$mmi_zoom_state_source" "$FLAT_DEST/streams/mmi-mirror-zoom.state.new" 2>/dev/null &&
+               mv "$FLAT_DEST/streams/mmi-mirror-zoom.state.new" "$FLAT_DEST/streams/mmi-mirror-zoom.state" 2>/dev/null; then
+                :
+            else
+                rm -f "$FLAT_DEST/streams/mmi-mirror-zoom.state.new" 2>/dev/null || true
+            fi
+        fi
         flat_carplay_hook_offset=$(flat_capture_delta "$(select_carplay_hook_log_source)" "$flat_carplay_hook_offset" "$FLAT_DEST/streams/carplay_hook.log" "${FLAT_PREFIX}_carplay_hook.chunk" "${CURSOR_PREFIX}_carplay-hook.offset")
         # Synchronous Java crash breadcrumbs (CrashTrace); survives a j9 fault in /tmp.
         flat_carplay_trace_offset=$(flat_capture_delta "$ROOT/tmp/carplay_trace.log" "$flat_carplay_trace_offset" "$FLAT_DEST/streams/carplay_trace.log" "${FLAT_PREFIX}_carplay_trace.chunk" "${CURSOR_PREFIX}_carplay-trace.offset")

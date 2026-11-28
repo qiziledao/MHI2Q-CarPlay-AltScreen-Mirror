@@ -107,6 +107,12 @@ runtime_valid() {
     [ -f "${DIR}/scripts/restore_map.sh" ]
 }
 
+runtime_zoom_valid() {
+    DIR="$1"
+    runtime_valid "${DIR}" && \
+    [ -f "${DIR}/scripts/mmi_mirror_zoom_watch.sh" ]
+}
+
 count_rgi_native_payloads() {
     COUNT=0
     [ -f "${RGI_NATIVE_1}" ] && COUNT=$((COUNT + 1))
@@ -293,10 +299,12 @@ find_payload() {
     fi
 
     if [ -f "${APP_SOURCE}/scripts/start_mmi_mirror.sh" ] && \
+       [ -f "${APP_SOURCE}/scripts/mmi_mirror_zoom_watch.sh" ] && \
        [ -f "${APP_SOURCE}/scripts/bounded_log.sh" ] && \
        [ -f "${APP_SOURCE}/scripts/restore_map.sh" ]; then
         RUNTIME_SCRIPTS="${APP_SOURCE}/scripts"
     elif [ -f "${VOLUME}/MMI-Mirror/scripts/start_mmi_mirror.sh" ] && \
+         [ -f "${VOLUME}/MMI-Mirror/scripts/mmi_mirror_zoom_watch.sh" ] && \
          [ -f "${VOLUME}/MMI-Mirror/scripts/bounded_log.sh" ] && \
          [ -f "${VOLUME}/MMI-Mirror/scripts/restore_map.sh" ]; then
         RUNTIME_SCRIPTS="${VOLUME}/MMI-Mirror/scripts"
@@ -466,6 +474,7 @@ mkdir -p "${STAGE_DIR}/scripts" || fail "Could not create staging directory"
 
 copy_checked "${BINARY_SOURCE}" "${STAGE_DIR}/mmi-mirror-display" 755
 copy_checked "${RUNTIME_SCRIPTS}/start_mmi_mirror.sh" "${STAGE_DIR}/scripts/start_mmi_mirror.sh" 755
+copy_checked "${RUNTIME_SCRIPTS}/mmi_mirror_zoom_watch.sh" "${STAGE_DIR}/scripts/mmi_mirror_zoom_watch.sh" 755
 copy_checked "${RUNTIME_SCRIPTS}/bounded_log.sh" "${STAGE_DIR}/scripts/bounded_log.sh" 755
 copy_checked "${RUNTIME_SCRIPTS}/restore_map.sh" "${STAGE_DIR}/scripts/restore_map.sh" 755
 
@@ -488,6 +497,13 @@ fi
     echo "CompositeDisplayables=98,101,102,3"
     echo "ContextOwner=JAVA"
     echo "NativeContextRouting=removed"
+    echo "MirrorImageZoom=LOCAL_SCALE_CROP_V1"
+    echo "MirrorZoomWatcher=${APP_TARGET}/scripts/mmi_mirror_zoom_watch.sh"
+    echo "MirrorZoomApply=debounced_renderer_restart"
+    echo "MirrorZoomStepSource=steps_field"
+    echo "MirrorZoomSessionReset=yes"
+    echo "MirrorZoomLogBoundBytes=524288"
+    echo "MirrorZoomVerboseDefault=off"
     echo "UnifiedJarSource=${JAR_SOURCE}"
     echo "UnifiedJarTarget=${JAR_TARGET}"
     echo "UnifiedJarSize=$(file_size "${JAR_SOURCE}")"
@@ -500,7 +516,7 @@ fi
 } > "${STAGE_DIR}/INSTALL_INFO.txt" || fail "Could not write INSTALL_INFO.txt"
 chmod 644 "${STAGE_DIR}/INSTALL_INFO.txt" || fail "Could not chmod INSTALL_INFO.txt"
 
-runtime_valid "${STAGE_DIR}" || fail "Staged runtime validation failed"
+runtime_zoom_valid "${STAGE_DIR}" || fail "Staged runtime validation failed"
 
 log "Committing staged MMI runtime"
 rm -rf "${ROLLBACK_DIR}" 2>/dev/null || fail "Could not clear runtime rollback directory"
@@ -511,7 +527,7 @@ if [ "${HAD_TARGET}" -eq 1 ]; then
     mv "${APP_TARGET}" "${ROLLBACK_DIR}" || fail "Could not preserve currently installed runtime"
 fi
 mv "${STAGE_DIR}" "${APP_TARGET}" || fail "Could not activate staged runtime"
-runtime_valid "${APP_TARGET}" || fail "Installed runtime validation failed"
+runtime_zoom_valid "${APP_TARGET}" || fail "Installed runtime validation failed"
 
 export IPL_CONFIG_DIR="${IPL_CONFIG_DIR:-/etc/eso/production}"
 export LD_LIBRARY_PATH="/mnt/app/eso/lib:/eso/lib:/mnt/app/root/lib-target:/mnt/app/usr/lib:/mnt/app/armle/lib:/mnt/app/armle/lib/dll:/mnt/app/armle/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"

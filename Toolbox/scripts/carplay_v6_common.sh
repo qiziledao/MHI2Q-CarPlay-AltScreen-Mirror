@@ -45,6 +45,24 @@ v6_begin_log() {
         V6_RESULT_FILE="/tmp/${v6_log_key}_RESULT.txt"
         V6_RECOVERY_FILE="/tmp/${v6_log_key}_RECOVERY.txt"
     fi
+    # QNX may terminate the shell when a special-builtin redirection fails.
+    # Probe the chosen log first; fall back to a flat /tmp file, then to
+    # console-only output.
+    if ! ( : >> "$V6_LOG" ) 2>/dev/null; then
+        V6_LOG_ROOT=/tmp
+        V6_OPDIR=/tmp
+        V6_FLAT_TMP_LOGS=1
+        v6_log_key="carplay_v6_${V6_ACTION}_${v6_stamp}_$$"
+        V6_LOG="/tmp/${v6_log_key}.log"
+        V6_RESULT_FILE="/tmp/${v6_log_key}_RESULT.txt"
+        V6_RECOVERY_FILE="/tmp/${v6_log_key}_RECOVERY.txt"
+        if ! ( : >> "$V6_LOG" ) 2>/dev/null; then
+            V6_LOG_ACTIVE=0
+            exec 3>&1
+            echo "WARNING: no writable log path; continuing with console output only" >&2
+            return 0
+        fi
+    fi
     [ "$V6_FLAT_TMP_LOGS" = 1 ] ||
         printf '%s\n' "$V6_OPDIR" > "$V6_LOG_ROOT/latest_${V6_ACTION}.txt" 2>/dev/null || true
     exec 3>&1
@@ -61,9 +79,12 @@ v6_say() {
     fi
 }
 
+# POSIX date on QNX may not support %s; awk normalizes a failed result to 0.
+_v6_now() { date +%s 2>/dev/null | awk '{print $1+0}'; }
+
 # v6_run <tag> <command...>
 # Each command gets its own step log. The persistent main log receives the full
-# step output, while the green-menu output receives only the last 80 lines.
+# step output, while the Green Menu only sees a short failure tail.
 v6_run() {
     v6_run_tag=$1
     shift
@@ -72,16 +93,28 @@ v6_run() {
     else
         v6_run_file="$V6_OPDIR/${v6_run_tag}.log"
     fi
+    v6_run_start=$(_v6_now)
     "$@" > "$v6_run_file" 2>&1
     v6_run_rc=$?
+    v6_run_elapsed=unknown
+    v6_run_end=$(_v6_now)
+    if [ "$v6_run_start" -gt 0 ] && [ "$v6_run_end" -ge "$v6_run_start" ]; then
+        v6_run_elapsed=$((v6_run_end - v6_run_start))
+    fi
     {
         echo
-        echo "===== STEP $v6_run_tag rc=$v6_run_rc ====="
-        cat "$v6_run_file"
+        echo "===== STEP $v6_run_tag rc=$v6_run_rc elapsed=${v6_run_elapsed}s log=$v6_run_file ====="
+        # The full step output already lives in $v6_run_file. Keeping a second
+        # copy in the main log doubles SD writes; only failures need a tail here.
+        [ "$v6_run_rc" -eq 0 ] || tail -n 120 "$v6_run_file"
         echo "===== END STEP $v6_run_tag ====="
     } >> "$V6_LOG"
-    if [ -s "$v6_run_file" ]; then
-        tail -n 80 "$v6_run_file" >&3
+    # Keep the Green Menu to one line per step; the full output stays in the
+    # persistent log. Only a failure shows a short tail on screen.
+    if [ "$v6_run_rc" -ne 0 ] && [ -s "$v6_run_file" ]; then
+        echo "----- $v6_run_tag failed; last 12 lines -----" >&3
+        tail -n 12 "$v6_run_file" >&3
+        echo "----- end $v6_run_tag -----" >&3
     fi
     V6_LAST_STEP_LOG=$v6_run_file
     V6_LAST_STEP_RC=$v6_run_rc

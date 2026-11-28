@@ -1,6 +1,6 @@
 ###########################################################################################
 #
-# CarPlay V6.2 - minimal Green Menu
+# CarPlay V6.1.1 Mirror Zoom RC4 - minimal Green Menu
 #
 # Main -> MQBCoding -> Customization -> CarPlay V6
 #
@@ -10,12 +10,37 @@ screen "CarPlay V6" Customization
 
 keyValue
     value    String sys 0x00000000 0
-    label    "V6.1 First Official - install, uninstall and restore"
+    label    "V6.1.1 Mirror Zoom RC4 - install, uninstall and restore"
     poll     0
 
 keyValue
     value    String sys 0x00000000 0
-    label    "All normal settings are in Connection Manager > About Apple CarPlay."
+    label    "Includes CarPlay direct display and MMI Mirror wheel zoom."
+    poll     0
+
+keyValue
+    value    String sys 0x00000000 0
+    label    "After reboot: MMI Mirror mode uses the right wheel roller to zoom."
+    poll     0
+
+keyValue
+    value    String sys 0x00000000 0
+    label    "Keep this SD card inserted; do not cut power until RESULT: SUCCESS."
+    poll     0
+
+keyValue
+    value    String sys 0x00000000 0
+    label    "Safe rollback: UNINSTALL / RESTORE FACTORY below (press twice)."
+    poll     0
+
+keyValue
+    value    String sys 0x00000000 0
+    label    "Rollback needs the same SD card used for the first install."
+    poll     0
+
+keyValue
+    value    String sys 0x00000000 0
+    label    "Daily settings: Connection Manager > About Apple CarPlay."
     poll     0
 
 keyValue
@@ -25,8 +50,8 @@ keyValue
 
 script
    value    sys 1 0x0100 "/eso/hmi/engdefs/scripts/mqb/carplay_v6_install_alt.sh"
-   label    "INSTALL / UPDATE - default CarPlay display"
+   label    "INSTALL / UPDATE - default CarPlay display (Mirror zoom included)"
 
 script
    value    sys 1 0x0100 "/eso/hmi/engdefs/scripts/mqb/carplay_v6_uninstall.sh"
-   label    "UNINSTALL / RESTORE FACTORY - press twice"
+   label    "UNINSTALL / RESTORE FACTORY - press twice (safe rollback)"

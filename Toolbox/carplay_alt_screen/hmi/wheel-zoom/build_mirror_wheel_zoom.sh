@@ -2,6 +2,8 @@
 # Inject the proven CarPlay wheel-zoom bridge into the unified MMI Mirror JAR.
 # This is a developer-side build step and never runs on the head unit.
 set -eu
+TZ=UTC
+export TZ
 
 ROOT=${1:-}
 if [ -z "$ROOT" ]; then
@@ -62,6 +64,8 @@ cp "$BUILD/ClusterService.class" "$WORK/$CLUSTER_REL"
 cp "$BUILD/ClusterStateController.class" "$WORK/$CONTROLLER_REL"
 
 OUTPUT=$BUILD/carplay_hook-unified.jar
+# Fixed mtimes keep the rebuilt JAR byte-identical across runs.
+find "$WORK" -exec touch -t 198001010000.00 {} +
 "$JAR" cfm "$OUTPUT" "$WORK/META-INF/MANIFEST.MF" -C "$WORK" .
 
 unzip -p "$OUTPUT" "$CLUSTER_REL" > "$BUILD/ClusterService.verify.class"

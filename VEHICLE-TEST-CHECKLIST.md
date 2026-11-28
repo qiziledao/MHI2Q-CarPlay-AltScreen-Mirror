@@ -171,19 +171,33 @@ CarPlay 直显 -> MMI Mirror -> CarPlay 直显
 
 1. 保持 MMI Mirror 模式并启动一条 CarPlay 导航路线。
 2. 分别向上、向下滚动方向盘右侧滚轮。
-3. 确认 MMI Mirror 内的 CarPlay 地图缩放方向和步数正确。
+3. 确认 MMI Mirror 内的 CarPlay 地图缩放方向和步数正确；一次回调里带
+   `steps=2..16` 时，镜像画面应与地图缩放同一量。
 4. 快速连续滚动并反向滚动，确认不会过冲、卡死或在一次操作后继续漂移。
 5. 断开并重新连接 CarPlay，确认上一次会话的滚轮输入不会在下一会话重放。
+6. 滚轮停止后，MMI Mirror 渲染器允许短时重启一次；连续滚动期间不应每秒
+   重启。重启不应影响整个车机、HMI 或 CarPlay 会话，完成后第二屏应自动恢复。
+7. 断开并重新连接 CarPlay，或退出 MMI Mirror / 切换模式后再次进入，确认
+   画面回到 1.000 缩放，不会继承上一次的缩放状态。
+8. 需要详细诊断时设置 `MMI_MIRROR_VERBOSE=1`；默认不写 `--verbose`，日志
+   超过 `MMI_MIRROR_LOG_HARD_MAX_BYTES`（默认 512 KiB）时渲染器会重启一次
+   完成轮转。
 
 日志应包含：
 
 ```text
 WHEEL_CALLBACK_RAW
 WHEEL_ZOOM_INPUT
+MMI_MIRROR_LOCAL_ZOOM net_steps=
 PHASE=WHEEL_ZOOM_QUEUE
 PHASE=WHEEL_ZOOM_PACED_SEND
 PHASE=CLUSTER_ZOOM_SUBMIT
 ```
+
+镜像本地放大的 Native 日志应出现 `image_zoom=`、`profiles:` 和
+`zoom_restart_policy=debounced_after_input_settles`；放大超过一屏时，
+`layout:`（仅 `MMI_MIRROR_VERBOSE=1`）中的 destination 可大于 `1440x455`，
+左下坐标可为负。这是居中裁切，不是越界错误。
 
 ## 第十步：第二屏开机动画
 

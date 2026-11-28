@@ -7,6 +7,7 @@ RESULT=0
 for f in \
     /tmp/mmi-mirror-display.log \
     /tmp/mmi-mirror-display.log.1 \
+    /tmp/mmi-mirror-zoom.log \
     /tmp/mmi-mirror-controller.log \
     /tmp/mmi-mirror-controller.log.1 \
     /tmp/mmi-mirror-autostart.log \

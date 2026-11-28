@@ -28,6 +28,12 @@ V6_VOLUME=$V6_RESTORE_VOLUME
 . "$V6_VOLUME/Toolbox/scripts/carplay_v6_common.sh"
 v6_begin_log restore || exit 1
 
+# Once factory restoration starts, finish it even if GEM repeatedly cancels or
+# times out the original installer. Ignored dispositions also pass to child
+# commands, preventing a half-run component cleanup.
+trap '' 1 2 15
+v6_summary recovery_signal_policy IGNORE
+
 V6_DEVICE_ROOT=${CARPLAY_V6_RESTORE_ROOT:-}
 case "$V6_DEVICE_ROOT" in
     "") ;;

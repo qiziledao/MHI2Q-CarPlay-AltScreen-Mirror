@@ -20,7 +20,7 @@ export PATH
 
 CPV6_PREFLIGHT_ONLY=${CARPLAY_V6_PREFLIGHT_ONLY:-0}
 CPV6_DEFAULT_MODE=${1:-${CARPLAY_V6_DEFAULT_MODE:-alt}}
-CPV6_BUILD_ID=6.1.0-official
+CPV6_BUILD_ID=6.1.1-mirror-zoom-rc4
 case "$CPV6_DEFAULT_MODE" in
     alt|mirror) ;;
     *)
@@ -90,6 +90,10 @@ cpv6_check_package() {
     cpv6_require "$CPV6_VOLUME/Toolbox/apps/mmi-mirror/carplay_hook-unified.jar" || CPV6_OK=1
     cpv6_require "$CPV6_VOLUME/Toolbox/apps/mmi-mirror/mmi-mirror-display" || CPV6_OK=1
     cpv6_require "$CPV6_VOLUME/Toolbox/apps/mmi-mirror/maneuver_render-rgi98" || CPV6_OK=1
+    cpv6_require "$CPV6_VOLUME/Toolbox/apps/mmi-mirror/scripts/start_mmi_mirror.sh" || CPV6_OK=1
+    cpv6_require "$CPV6_VOLUME/Toolbox/apps/mmi-mirror/scripts/mmi_mirror_zoom_watch.sh" || CPV6_OK=1
+    cpv6_require "$CPV6_VOLUME/Toolbox/apps/mmi-mirror/scripts/bounded_log.sh" || CPV6_OK=1
+    cpv6_require "$CPV6_VOLUME/Toolbox/apps/mmi-mirror/scripts/restore_map.sh" || CPV6_OK=1
     [ "$CPV6_OK" = 0 ] || {
         echo "RESULT: FAILED - package incomplete"
         return 1
@@ -109,6 +113,8 @@ cpv6_check_package() {
         "$CPV6_SCRIPTS/carplay_v6_common.sh" \
         "$CPV6_SCRIPTS/carplay_v6_restore_engine.sh" \
         "$CPV6_SCRIPTS/carplay_v6_rescue.sh" \
+        "$CPV6_VOLUME/Toolbox/apps/mmi-mirror/scripts/start_mmi_mirror.sh" \
+        "$CPV6_VOLUME/Toolbox/apps/mmi-mirror/scripts/mmi_mirror_zoom_watch.sh" \
         "$CPV6_SCRIPTS/stop_mmi_cockpit_carplay_test.sh"; do
         /bin/sh -n "$CPV6_SHELL" || {
             echo "RESULT: FAILED - shell syntax error: $CPV6_SHELL"
@@ -116,6 +122,7 @@ cpv6_check_package() {
         }
     done
     echo "PACKAGE_CHECK=PASS"
+    echo "MIRROR_ZOOM_PAYLOAD=PASS patched_renderer=YES watcher=YES unified_jar=YES"
 }
 
 cpv6_check_package || exit 1
@@ -138,14 +145,23 @@ v6_begin_log install || exit 1
 V6_STEP=preflight
 V6_PRODUCTION_STARTED=0
 V6_AUTO_ROLLBACK=${CARPLAY_V6_AUTO_ROLLBACK:-1}
+V6_INSTALL_START=$(_v6_now)
+V6_STEP_START=$V6_INSTALL_START
 
 cpv6_step() {
-    v6_say ""
-    v6_say "===== $1 ====="
+    cpv6_now=$(_v6_now)
+    if [ "${V6_STEP_START:-0}" -gt 0 ] && [ "$cpv6_now" -gt 0 ] && [ "$cpv6_now" -ge "$V6_STEP_START" ]; then
+        v6_say "===== $1 (prev $((cpv6_now - V6_STEP_START))s) ====="
+    else
+        v6_say "===== $1 ====="
+    fi
+    V6_STEP_START=$cpv6_now
 }
 
 cpv6_fail() {
-    trap - 1 2 15
+    # A GEM cancel/timeout can repeat SIGTERM while automatic recovery is
+    # running. Ignore further termination requests so restoration can finish.
+    trap '' 1 2 15
     cpv6_failure_reason=$1
     cpv6_failure_phase=$V6_STEP
     v6_summary failed_phase "$cpv6_failure_phase"
@@ -168,10 +184,16 @@ cpv6_fail() {
     v6_say "INSTALL FAILED at phase: $cpv6_failure_phase"
     v6_say "Reason: $cpv6_failure_reason"
     v6_say "V6_INSTALL_OK=NO phase=$cpv6_failure_phase reason=$cpv6_failure_reason"
+    cpv6_now=$(_v6_now)
+    cpv6_elapsed=unknown
+    [ "${V6_INSTALL_START:-0}" -gt 0 ] && [ "$cpv6_now" -ge "$V6_INSTALL_START" ] &&
+        cpv6_elapsed=$((cpv6_now - V6_INSTALL_START))
+    v6_say "Elapsed: ${cpv6_elapsed}s"
+    v6_say "SAFE_ROLLBACK same SD card > Green Menu > MQBCoding > Customization > CarPlay V6 > UNINSTALL / RESTORE FACTORY (press twice)."
     if [ -n "${V6_LAST_STEP_LOG:-}" ] && [ -s "$V6_LAST_STEP_LOG" ]; then
         v6_say "Last step log: $V6_LAST_STEP_LOG"
-        v6_say "----- last 40 lines -----"
-        tail -n 40 "$V6_LAST_STEP_LOG" >&3 2>/dev/null || true
+        v6_say "----- last 20 lines -----"
+        tail -n 20 "$V6_LAST_STEP_LOG" >&3 2>/dev/null || true
         v6_say "----- end last step log -----"
     fi
     if [ "$V6_PRODUCTION_STARTED" = 1 ] && [ "$V6_AUTO_ROLLBACK" = 1 ]; then
@@ -183,7 +205,7 @@ cpv6_fail() {
             /bin/sh "$CPV6_SCRIPTS/carplay_v6_restore_engine.sh" > "$cpv6_auto_log" 2>&1
         cpv6_auto_rc=$?
         cat "$cpv6_auto_log" >> "$V6_LOG" 2>/dev/null || true
-        tail -n 100 "$cpv6_auto_log" >&3 2>/dev/null || true
+        tail -n 30 "$cpv6_auto_log" >&3 2>/dev/null || true
         if [ "$cpv6_auto_rc" = 0 ]; then
             v6_summary automatic_recovery PASS
             v6_result FAILED_ROLLED_BACK "Installation failed at ${cpv6_failure_phase}; factory CarPlay was restored. Fully reboot before using CarPlay."
@@ -219,7 +241,8 @@ cpv6_mark() {
         echo "default_mode=$CPV6_DEFAULT_MODE"
         echo "V6_INSTALL_OK=PENDING"
     } > "$CPV6_STATE/V6-INSTALL-STATE.txt" || return 1
-    sync >/dev/null 2>&1 || true
+    # Per-step syncs cost seconds each on the SD card; the terminal success
+    # marker and the component transactions still sync their own data.
 }
 
 cpv6_mark_success() {
@@ -329,6 +352,9 @@ if [ -f "$CPV6_STATE/RESTORE_PENDING_REBOOT" ]; then
     v6_say "RESTORE_PENDING_REBOOT=CLEARED reboot_seen=YES"
 fi
 
+v6_say ""
+v6_say "MIRROR_ZOOM=YES; keep the SD card inserted and do not cut power until RESULT: SUCCESS."
+v6_say "SAFE_ROLLBACK: Green Menu > MQBCoding > Customization > CarPlay V6 > UNINSTALL / RESTORE FACTORY (press twice)."
 cpv6_step "1/9 Stop current display runtimes"
 if ! v6_run stop_runtimes /bin/sh "$CPV6_SCRIPTS/carplay_mode.sh" stop-all; then
     cpv6_fail "could not stop the current display runtimes"
@@ -336,22 +362,31 @@ fi
 
 if [ -f "$CPV6_STATE/V6-INTEGRATED.INSTALLED" ]; then
     cpv6_step "Recovering the direct-display files before an update"
-    if ! v6_run recover_alt_mode env CARPLAY_MODE_FORCE_FULL=1 \
-        /bin/sh "$CPV6_SCRIPTS/carplay_mode.sh" apply alt; then
-        if grep -q 'mode snapshot is missing or damaged' "$V6_LAST_STEP_LOG" 2>/dev/null; then
-            v6_summary existing_mode_recovery SKIP
-            v6_summary existing_mode_reason SNAPSHOT_UNAVAILABLE
-            v6_say "EXISTING_MODE_SNAPSHOT=UNUSABLE action=FULL_REINSTALL"
-            rm -f "$CPV6_STATE/V6-INTEGRATED.INSTALLED" ||
-                cpv6_fail "could not clear the stale integrated-install marker"
-        else
-            cpv6_fail "could not restore the existing direct-display mode before update"
+    if [ -f "$CPV6_STORE/modes/alt/COMPLETE" ]; then
+        if ! v6_run recover_alt_mode env CARPLAY_MODE_FORCE_FULL=1 \
+            /bin/sh "$CPV6_SCRIPTS/carplay_mode.sh" apply alt; then
+            if grep -q 'mode snapshot is missing or damaged' "$V6_LAST_STEP_LOG" 2>/dev/null; then
+                v6_summary existing_mode_recovery SKIP
+                v6_summary existing_mode_reason SNAPSHOT_UNAVAILABLE
+                v6_say "EXISTING_MODE_SNAPSHOT=UNUSABLE action=FULL_REINSTALL"
+                rm -f "$CPV6_STATE/V6-INTEGRATED.INSTALLED" ||
+                    cpv6_fail "could not clear the stale integrated-install marker"
+            else
+                cpv6_fail "could not restore the existing direct-display mode before update"
+            fi
         fi
+    else
+        v6_summary existing_mode_recovery SKIP
+        v6_summary existing_mode_reason SNAPSHOT_ABSENT
+        v6_say "EXISTING_MODE_SNAPSHOT=ABSENT action=FULL_REINSTALL"
+        rm -f "$CPV6_STATE/V6-INTEGRATED.INSTALLED" ||
+            cpv6_fail "could not clear the stale integrated-install marker"
     fi
 fi
 
 cpv6_mark alt_install
 cpv6_step "2/9 Install/update CarPlay direct display"
+v6_say "PROGRESS=COPYING_DIRECT_DISPLAY please_wait=YES do_not_cancel=YES"
 V6_PRODUCTION_STARTED=1
 if ! v6_run alt_install env ALTS_OPLOG_CAPTURED=1 /bin/sh "$CPV6_SCRIPTS/install_mmi_cockpit_carplay.sh"; then
     cpv6_fail "CarPlay direct-display install failed; inspect its operation log"
@@ -390,22 +425,31 @@ fi
 
 cpv6_mark mirror_install
 cpv6_step "7/9 Install/update MMI Mirror"
+v6_say "PROGRESS=INSTALLING_MMI_MIRROR_ZOOM please_wait=YES do_not_cancel=YES"
 if ! v6_run mirror_install /bin/sh "$CPV6_SCRIPTS/install_mmi_mirror.sh"; then
     cpv6_fail "MMI Mirror install failed; inspect Backup/<version>/MMIMirror"
 fi
 
+# Production files are complete at this point. A late GEM timeout/cancel signal
+# must not turn a valid install into a destructive rollback while the remaining
+# steps only verify/write mode metadata.
+trap '' 1 2 15
+v6_summary finalize_signal_policy IGNORE
+v6_say "FINALIZE_SIGNAL_POLICY=IGNORE_CANCEL_AND_TIMEOUT"
 cpv6_mark mirror_snapshot
 cpv6_step "8/9 Save MMI Mirror and enable its boot hook"
-if ! v6_run mirror_autostart /bin/sh "$CPV6_SCRIPTS/autostart_mmi_mirror_on.sh"; then
+if ! v6_run mirror_autostart env MMI_AUTOSTART_IGNORE_TERM=1 \
+    /bin/sh "$CPV6_SCRIPTS/autostart_mmi_mirror_on.sh"; then
     cpv6_fail "could not install the MMI Mirror boot hook"
 fi
-if ! v6_run snapshot_mirror /bin/sh "$CPV6_SCRIPTS/carplay_mode.sh" snapshot mirror; then
+if ! v6_run snapshot_mirror env CARPLAY_MODE_IGNORE_TERM=1 \
+    /bin/sh "$CPV6_SCRIPTS/carplay_mode.sh" snapshot mirror; then
     cpv6_fail "could not save the MMI Mirror mode"
 fi
 
 cpv6_mark apply_default
 cpv6_step "9/9 Select default mode: $CPV6_DEFAULT_MODE"
-if ! v6_run apply_default env CARPLAY_MODE_FORCE_FULL=1 \
+if ! v6_run apply_default env CARPLAY_MODE_FORCE_FULL=1 CARPLAY_MODE_IGNORE_TERM=1 \
     /bin/sh "$CPV6_SCRIPTS/carplay_mode.sh" apply "$CPV6_DEFAULT_MODE"; then
     cpv6_fail "could not select the default mode"
 fi
@@ -438,6 +482,12 @@ v6_result SUCCESS "CarPlay direct display and MMI Mirror installed. Default mode
 v6_say "=============================================="
 v6_say " V6 INSTALL SUCCESS"
 v6_say " V6_INSTALL_OK=YES version=6.1 build=$CPV6_BUILD_ID mode=$CPV6_DEFAULT_MODE reboot_required=YES"
+v6_say " Wheel zoom: MMI Mirror + right wheel roller. Rollback: CarPlay V6 > UNINSTALL (press twice)."
+cpv6_now=$(_v6_now)
+cpv6_elapsed=unknown
+[ "${V6_INSTALL_START:-0}" -gt 0 ] && [ "$cpv6_now" -ge "$V6_INSTALL_START" ] &&
+    cpv6_elapsed=$((cpv6_now - V6_INSTALL_START))
+v6_say " Elapsed: ${cpv6_elapsed}s"
 v6_say " Fully reboot the head unit now."
 v6_say "=============================================="
 exit 0

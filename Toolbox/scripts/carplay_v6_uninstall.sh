@@ -30,6 +30,7 @@ if [ ! -f "$CPV6_U_SD/UNINSTALL" ] && [ ! -f "$ARMED" ]; then
     echo "=============================================="
     echo " UNINSTALL / RESTORE IS ARMED - NOTHING CHANGED YET"
     echo " Press the same Green Menu item one more time."
+    echo " The same SD card is required; do not remove it."
     echo " Rebooting cancels this confirmation."
     echo "=============================================="
     exit 0
@@ -50,6 +51,8 @@ for required in \
     }
 done
 
-echo "Restoring factory CarPlay. Keep the SD card inserted and power on."
+echo "Restoring factory CarPlay. Keep the SD card inserted and do not cut power."
+echo "This removes CarPlay direct display and MMI Mirror (including wheel zoom)."
+echo "When RESULT: SUCCESS appears, fully reboot the head unit."
 exec env V6_VOLUME="$CPV6_U_VOLUME" V6_RESTORE_REASON="green_menu_uninstall_double_press" \
     /bin/sh "$CPV6_U_SCRIPTS/carplay_v6_restore_engine.sh"
