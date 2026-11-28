@@ -4,8 +4,10 @@
 # Usage:
 #   carplay_rgi_manifest_ui.sh index
 #   carplay_rgi_manifest_ui.sh show
-#   carplay_rgi_manifest_ui.sh set-alpha day|night <0|20|40|60|80|100>
+#   carplay_rgi_manifest_ui.sh set-alpha day|night <0-100>
 #   carplay_rgi_manifest_ui.sh set-layout <layout> <default|left|center|right|hidden>
+#   carplay_rgi_manifest_ui.sh set-pos <layout> <x> <y>
+#   carplay_rgi_manifest_ui.sh set-scale <layout> <0.2-2.0>
 #   carplay_rgi_manifest_ui.sh set-link <on|off>
 #
 # The SD copy is authoritative on the next boot. The in-car copy is updated too
@@ -183,10 +185,10 @@ color_percent() {
       }
       BEGIN {
       if (v !~ /^#?([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})$/) { print 50; exit }
-      a = hex2(substr(v, length(v)-1)); p = (255-a)*100/255
-      split("0 20 40 50 60 80 100", c, " "); best=c[1]; bd=999
-      for(i=1;i<=7;i++) { d=p-c[i]; if(d<0)d=-d; if(d<bd){bd=d;best=c[i]} }
-      printf "%d\n", best
+      a = hex2(substr(v, length(v)-1)); p = int((255-a)*100/255 + 0.5)
+      if (p < 0) p = 0
+      if (p > 100) p = 100
+      printf "%d\n", p
     }'
 }
 
@@ -251,7 +253,14 @@ rgi_index() {
     printf 'day=%s\n' "$(color_percent "$day_raw")"
     printf 'night=%s\n' "$(color_percent "$night_raw")"
     for name in classic_big sport_big classic_small sport_small; do
+        raw=$(manifest_get layout "$name")
+        set -- $(place_parts "$raw" "$name")
         printf '%s=%s\n' "$name" "$(layout_index "$name")"
+        printf '%s_x=%s\n' "$name" "${2:-0}"
+        printf '%s_y=%s\n' "$name" "${3:-0}"
+        printf '%s_scale=%s\n' "$name" "$(awk -v s="${4:-1}" 'BEGIN {
+            v=s*100; printf "%d", int(v+0.5)
+        }')"
     done
     printf 'link=%s\n' "$link"
 }
@@ -269,7 +278,8 @@ rgi_show() {
 
 set_alpha() {
     which=$1; pct=$2
-    case "$pct" in 0|20|40|50|60|80|100) ;; *) return 2 ;; esac
+    case "$pct" in ''|*[!0-9]*) return 2 ;; esac
+    [ "$pct" -ge 0 ] && [ "$pct" -le 100 ] || return 2
     rgi_find_pack || return 1
     if [ "$which" = day ]; then
         current=$(manifest_get panel color)
@@ -332,6 +342,64 @@ set_layout() {
     echo "RGI_LAYOUT name=$name place=$where value=$value link=$link pack=$PACK_NAME"
 }
 
+rgi_link_big() {
+    link_name=$1; link_value=$2
+    link_raw=$(manifest_get layout link_big)
+    case "$(rgi_lower "$link_raw")" in off|0|false|no) link_on=0 ;; *) link_on=1 ;; esac
+    [ "$link_on" = 1 ] || return 0
+    case "$link_name" in
+        classic_big) manifest_write layout sport_big "$link_value" || return 1 ;;
+        sport_big) manifest_write layout classic_big "$link_value" || return 1 ;;
+    esac
+}
+
+set_pos() {
+    name=$1; pos_x=$2; pos_y=$3
+    case "$name" in classic_big|sport_big|classic_small|sport_small) ;; *) return 2 ;; esac
+    case "$pos_x" in ''|*[!0-9-]*) return 2 ;; esac
+    case "$pos_y" in ''|*[!0-9-]*) return 2 ;; esac
+    rgi_find_pack || return 1
+    raw=$(manifest_get layout "$name")
+    set -- $(place_parts "$raw" "$name")
+    state=$1; scale=${4:-1}
+    if [ "$state" = hidden ]; then
+        case "$name" in classic_small|sport_small) scale=0.8 ;; *) scale=1 ;; esac
+    fi
+    card_w=$(manifest_get layout card_width); [ -n "$card_w" ] || card_w=288
+    max_x=$(awk -v w="$card_w" -v s="$scale" 'BEGIN { m=1440-w*s; if(m<0)m=0; printf "%d", int(m+0.5) }')
+    max_y=$(awk -v s="$scale" 'BEGIN { m=540-204*s; if(m<0)m=0; printf "%d", int(m+0.5) }')
+    [ "$pos_x" -lt 0 ] && pos_x=0
+    [ "$pos_x" -gt "$max_x" ] && pos_x=$max_x
+    [ "$pos_y" -lt 0 ] && pos_y=0
+    [ "$pos_y" -gt "$max_y" ] && pos_y=$max_y
+    if awk -v s="$scale" 'BEGIN { exit(s == 1 ? 0 : 1) }'; then
+        value="$pos_x, $pos_y"
+    else
+        value="$pos_x, $pos_y, $scale"
+    fi
+    manifest_write layout "$name" "$value" || return 1
+    rgi_link_big "$name" "$value" || return 1
+    echo "RGI_POS name=$name x=$pos_x y=$pos_y scale=$scale value=$value pack=$PACK_NAME"
+}
+
+set_scale() {
+    name=$1; new_scale=$2
+    case "$name" in classic_big|sport_big|classic_small|sport_small) ;; *) return 2 ;; esac
+    case "$new_scale" in ''|.|*[!0-9.]*|*.*.*) return 2 ;; esac
+    awk -v s="$new_scale" 'BEGIN { exit((s >= 0.2 && s <= 2.0) ? 0 : 1) }' || return 2
+    rgi_find_pack || return 1
+    raw=$(manifest_get layout "$name")
+    set -- $(place_parts "$raw" "$name")
+    state=$1; pos_x=${2:-0}; pos_y=${3:-0}
+    if [ "$state" = hidden ]; then
+        case "$name" in classic_small|sport_small) pos_x=748; pos_y=61 ;; *) pos_x=149; pos_y=21 ;; esac
+    fi
+    value="$pos_x, $pos_y, $new_scale"
+    manifest_write layout "$name" "$value" || return 1
+    rgi_link_big "$name" "$value" || return 1
+    echo "RGI_SCALE name=$name scale=$new_scale value=$value pack=$PACK_NAME"
+}
+
 set_link() {
     requested=$1
     case "$requested" in on|off) ;; *) return 2 ;; esac
@@ -351,6 +419,8 @@ case "$action" in
     show) rgi_show ;;
     set-alpha) [ $# -eq 2 ] || exit 2; set_alpha "$1" "$2" ;;
     set-layout) [ $# -eq 2 ] || exit 2; set_layout "$1" "$2" ;;
+    set-pos) [ $# -eq 3 ] || exit 2; set_pos "$1" "$2" "$3" ;;
+    set-scale) [ $# -eq 2 ] || exit 2; set_scale "$1" "$2" ;;
     set-link) [ $# -eq 1 ] || exit 2; set_link "$1" ;;
-    *) echo "usage: $0 index|show|set-alpha day|night PCT|set-layout LAYOUT PLACE|set-link on|off" >&2; exit 2 ;;
+    *) echo "usage: $0 index|show|set-alpha day|night PCT|set-layout LAYOUT PLACE|set-pos LAYOUT X Y|set-scale LAYOUT SCALE|set-link on|off" >&2; exit 2 ;;
 esac

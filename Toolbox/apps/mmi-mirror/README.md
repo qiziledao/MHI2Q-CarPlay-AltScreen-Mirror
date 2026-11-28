@@ -1,6 +1,6 @@
 # MMI Mirror V2.2 / JAVA80 - Toolbox payload
 
-本目录是 V2.2 final-cleanup 的 SD 卡安装源。最终架构固定为：Java `ClusterStateController` 是 terminal1 / ctx80 的唯一 context writer；Native MMI 与 Native RGI 只负责像素输出。当前 payload 状态为 **MIRROR LOCAL IMAGE ZOOM OFFLINE VERIFIED / VEHICLE PENDING**。
+本目录是 V2.2 final-cleanup 的 SD 卡安装源。最终架构固定为：Java `ClusterStateController` 是 terminal1 / ctx80 的唯一 context writer；Native MMI 与 Native RGI 只负责像素输出。当前 payload 状态为 **MIRROR LIVE VIEWPORT ZOOM OFFLINE VERIFIED / VEHICLE PENDING**。
 
 ## 1. Final ownership contract
 
@@ -53,6 +53,7 @@ Toolbox/apps/mmi-mirror/
   scripts/
     start_mmi_mirror.sh
     mmi_mirror_zoom_watch.sh
+    libmmi_live_zoom.so
     bounded_log.sh
     restore_map.sh
 ```
@@ -64,18 +65,21 @@ mmi-mirror-display
 Size:   254715 bytes
 SHA256: 680B0389D4C122C9B00F9BB59B19B2ED3BCE4C9C4380B90A05136CBAA8E1FA84
 Local zoom:
-  center-crop destination, viewport-clipped by OpenGL
+  live viewport scale via LD_PRELOAD glViewport hook
+  hook: scripts/libmmi_live_zoom.so (QNX ARM EABI5)
   wheel log: /tmp/mmi-mirror-wheel-zoom.log
   state: /tmp/mmi-mirror-zoom.state (removed on launcher exit or CarPlay session end)
   state log: /tmp/mmi-mirror-zoom.log
-  restart: Mirror renderer only, once after the input burst settles
+  apply: every frame, no renderer restart
+  range: 0.40-1.50 (RC6 lowers the minimum from 0.65)
+  fallback: RC4 debounced renderer restart only if the hook is missing
   steps: WHEEL_ZOOM_INPUT steps= field (fallback 1)
   log bound: MMI_MIRROR_LOG_HARD_MAX_BYTES (default 524288)
   verbose: off by default (MMI_MIRROR_VERBOSE=1)
 
 carplay_hook-unified.jar
-Size:   209661 bytes
-SHA256: 77C49FB42BDE6EA4ADCF3F862E343D41ADB8F94153BAA2A573EAB0B9BC9C24EA
+Size:   216262 bytes
+SHA256: A2EE476A8AC8323EB3F324F255EF5A54738771CDA2C3FAA7C41446043BF64435
 V6 patch: MMI native config menu with automatic runtime apply, RGI pack controls
          and second-screen startup-logo controls
          (V6_CONFIG_UI_V5_AUDI_NEON)

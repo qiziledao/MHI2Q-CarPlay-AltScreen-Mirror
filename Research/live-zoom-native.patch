@@ -1,0 +1,115 @@
+--- a/MMI-Mirror/src/cluster_layout_state.h
++++ b/MMI-Mirror/src/cluster_layout_state.h
+@@ -18,19 +18,21 @@
+ struct ClusterLayoutState {
+     ClusterLayoutSkin layout;
+     ClusterViewMode view;
++    float zoom;
+ 
+     ClusterLayoutState()
+-        : layout(CLUSTER_LAYOUT_UNKNOWN), view(CLUSTER_VIEW_UNKNOWN) {}
++        : layout(CLUSTER_LAYOUT_UNKNOWN), view(CLUSTER_VIEW_UNKNOWN), zoom(1.0f) {}
+ 
+-    ClusterLayoutState(ClusterLayoutSkin l, ClusterViewMode v)
+-        : layout(l), view(v) {}
++    ClusterLayoutState(ClusterLayoutSkin l, ClusterViewMode v, float z = 1.0f)
++        : layout(l), view(v), zoom(z) {}
+ 
+     bool complete() const {
+         return layout != CLUSTER_LAYOUT_UNKNOWN && view != CLUSTER_VIEW_UNKNOWN;
+     }
+ 
+     bool operator==(const ClusterLayoutState &other) const {
+-        return layout == other.layout && view == other.view;
++        return layout == other.layout && view == other.view &&
++               zoom == other.zoom;
+     }
+ 
+     bool operator!=(const ClusterLayoutState &other) const {
+--- a/MMI-Mirror/src/cluster_layout_state.cpp
++++ b/MMI-Mirror/src/cluster_layout_state.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include <ctype.h>
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
+ 
+ static char *trim(char *s) {
+@@ -67,6 +68,31 @@
+     }
+     fclose(fp);
+ 
++    // Live zoom: the shell watcher rewrites this file atomically. Reading it on
++    // every HMI poll lets the renderer change scale without a process restart.
++    FILE *zf = fopen("/tmp/mmi-mirror-zoom.state", "r");
++    if (zf) {
++        char zline[96];
++        while (fgets(zline, sizeof(zline), zf)) {
++            char *ztext = trim(zline);
++            if (!*ztext || *ztext == '#') continue;
++            char *zeq = strchr(ztext, '=');
++            if (!zeq) continue;
++            *zeq = '\0';
++            char *zkey = trim(ztext);
++            char *zval = trim(zeq + 1);
++            if (equals_ci(zkey, "scale") || equals_ci(zkey, "zoom")) {
++                float z = (float)atof(zval);
++                if (z > 0.0f) {
++                    if (z < 0.65f) z = 0.65f;
++                    if (z > 1.50f) z = 1.50f;
++                    parsed.zoom = z;
++                }
++            }
++        }
++        fclose(zf);
++    }
++
+     if (!parsed.complete()) return false;
+     *state = parsed;
+     return true;
+--- a/MMI-Mirror/src/base_video_layout_controller.cpp
++++ b/MMI-Mirror/src/base_video_layout_controller.cpp
+@@ -39,11 +39,8 @@
+     const BaseVideoGeometryProfile &profile = profile_for(state);
+     if (profile.scale <= 0.0f) return false;
+ 
+-    float scale = profile.scale;
+-    const float fit_x = (float)output_width_ / (float)source_width_;
+-    const float fit_y = (float)output_height_ / (float)source_height_;
+-    const float max_scale = fit_x < fit_y ? fit_x : fit_y;
+-    if (scale > max_scale) scale = max_scale;
++    float scale = profile.scale * state.zoom;
++    if (scale <= 0.0f) return false;
+ 
+     int width = (int)((float)source_width_ * scale + 0.5f);
+     int height = (int)((float)source_height_ * scale + 0.5f);
+@@ -53,11 +50,8 @@
+     int x = (output_width_ - width) / 2 + profile.offset_x;
+     int y = (output_height_ - height) / 2 + profile.offset_y;
+ 
+-    if (x < 0) x = 0;
+-    if (y < 0) y = 0;
+-    if (x + width > output_width_) x = output_width_ - width;
+-    if (y + height > output_height_) y = output_height_ - height;
+-
++    // Negative x/y and oversized destinations are intentional for live zoom:
++    // the OpenGL viewport clips the quad.
+     destination->x = x;
+     destination->y = y;
+     destination->width = width;
+--- a/MMI-Mirror/src/gl_renderer.cpp
++++ b/MMI-Mirror/src/gl_renderer.cpp
+@@ -236,10 +236,10 @@
+ 
+ bool GlRenderer::set_destination_rect(int x, int y, int width, int height) {
+     if (output_width_ <= 0 || output_height_ <= 0 ||
+-        width <= 0 || height <= 0 ||
+-        x < 0 || y < 0 || x + width > output_width_ || y + height > output_height_) {
++        width <= 0 || height <= 0) {
+         return false;
+     }
++    // Negative x/y and oversized rects are clipped by the GL viewport.
+ 
+     const GLfloat left = -1.0f + 2.0f * (GLfloat)x / (GLfloat)output_width_;
+     const GLfloat right = -1.0f + 2.0f * (GLfloat)(x + width) / (GLfloat)output_width_;

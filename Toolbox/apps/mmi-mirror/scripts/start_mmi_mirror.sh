@@ -23,6 +23,14 @@ ZOOM_STOP="${MMI_MIRROR_ZOOM_STOP:-/tmp/mmi-mirror-zoom.stop}"
 ZOOM_LOG="${MMI_MIRROR_ZOOM_LOG:-/tmp/mmi-mirror-zoom.log}"
 ZOOM_WATCHER="$SCRIPT_DIR/mmi_mirror_zoom_watch.sh"
 CHILD_STATUS="${MMI_MIRROR_CHILD_STATUS:-/tmp/mmi-mirror-child.$$.status}"
+LIVE_ZOOM_LIB="$SCRIPT_DIR/libmmi_live_zoom.so"
+LIVE_ZOOM=0
+[ ! -f "$LIVE_ZOOM_LIB" ] || LIVE_ZOOM=1
+case "${MMI_MIRROR_LIVE_ZOOM:-auto}" in
+    1) LIVE_ZOOM=1 ;;
+    0) LIVE_ZOOM=0 ;;
+esac
+LIVE_ZOOM_PRELOAD=${MMI_MIRROR_LIVE_ZOOM_PRELOAD:-1}
 
 if [ ! -x "$BIN" ] && [ -x "$ROOT_DIR/build/mmi-mirror-display" ]; then
     BIN="$ROOT_DIR/build/mmi-mirror-display"
@@ -132,20 +140,35 @@ fi
 
 STATUS=0
 while :; do
-    read_zoom_factor
-    APPLIED_ZOOM="$ZOOM_FACTOR"
-    CF=$(scaled_value "$MMI_CLASSIC_FULL_SCALE")
-    CS=$(scaled_value "$MMI_CLASSIC_SMALL_SCALE")
-    SF=$(scaled_value "$MMI_SPORT_FULL_SCALE")
-    SS=$(scaled_value "$MMI_SPORT_SMALL_SCALE")
+    if [ "$LIVE_ZOOM" = 1 ]; then
+        # The preload hook applies the zoom per frame; keep the startup scales
+        # at their configured base values.
+        ZOOM_FACTOR=1.000
+        APPLIED_ZOOM="live"
+        CF=$MMI_CLASSIC_FULL_SCALE
+        CS=$MMI_CLASSIC_SMALL_SCALE
+        SF=$MMI_SPORT_FULL_SCALE
+        SS=$MMI_SPORT_SMALL_SCALE
+    else
+        read_zoom_factor
+        APPLIED_ZOOM="$ZOOM_FACTOR"
+        CF=$(scaled_value "$MMI_CLASSIC_FULL_SCALE")
+        CS=$(scaled_value "$MMI_CLASSIC_SMALL_SCALE")
+        SF=$(scaled_value "$MMI_SPORT_FULL_SCALE")
+        SS=$(scaled_value "$MMI_SPORT_SMALL_SCALE")
+    fi
     rotate_log
     {
         echo ""
         echo "===== $(date) MMI MIRROR V2.2 / JAVA80 FINAL ====="
         echo "capture=1024x480 format=BGRA fps=$MMI_CAPTURE_FPS recover_ms=$MMI_CAPTURE_RECOVER_MS"
-        echo "displayable=3 output=1440x455 native_context_routing=removed image_zoom=$ZOOM_FACTOR"
+        echo "displayable=3 output=1440x455 native_context_routing=removed image_zoom=$ZOOM_FACTOR live_zoom=$LIVE_ZOOM"
         echo "zoom_control=/tmp/mmi-mirror-wheel-zoom.log zoom_log=$ZOOM_LOG"
-        echo "zoom_restart_policy=debounced_after_input_settles"
+        if [ "$LIVE_ZOOM" = 1 ]; then
+            echo "zoom_apply=live_glviewport_hook lib=$LIVE_ZOOM_LIB"
+        else
+            echo "zoom_restart_policy=debounced_after_input_settles"
+        fi
         echo "zoom_restart_preserves_ready=yes zoom_reset_on_exit=yes"
         echo "hmi_state=/tmp/mmi-mirror-hmi.state hmi_poll_ms=$MMI_HMI_POLL_MS basevideo_ready=$READY_MARKER"
         echo "context_owner=JAVA ctx80={98,101,102,3}"
@@ -156,6 +179,10 @@ while :; do
     rm -f "$CHILD_STATUS" 2>/dev/null || true
     (
         mirror_bin_pid=""
+        if [ "$LIVE_ZOOM" = 1 ] && [ "$LIVE_ZOOM_PRELOAD" = 1 ]; then
+            LD_PRELOAD="$LIVE_ZOOM_LIB${LD_PRELOAD:+:$LD_PRELOAD}"
+            export LD_PRELOAD
+        fi
         trap 'if [ -n "$mirror_bin_pid" ]; then kill -TERM "$mirror_bin_pid" 2>/dev/null || true; fi; exit 143' 1 2 15
         "$BIN" \
             --mmi \
@@ -189,17 +216,19 @@ while :; do
         if [ -f "$CHILD_STATUS" ]; then
             break
         fi
-        read_zoom_factor
-        if [ "$ZOOM_FACTOR" != "$APPLIED_ZOOM" ]; then
-            # Apply a zoom only after one quiet poll, so a continuous wheel
-            # burst produces one renderer restart instead of one per second.
-            if [ "$PENDING_ZOOM" = "$ZOOM_FACTOR" ]; then
-                RESTART_REASON=zoom
-                break
+        if [ "$LIVE_ZOOM" != 1 ]; then
+            read_zoom_factor
+            if [ "$ZOOM_FACTOR" != "$APPLIED_ZOOM" ]; then
+                # Fallback only: apply a zoom after one quiet poll, so a
+                # continuous wheel burst produces one renderer restart.
+                if [ "$PENDING_ZOOM" = "$ZOOM_FACTOR" ]; then
+                    RESTART_REASON=zoom
+                    break
+                fi
+                PENDING_ZOOM="$ZOOM_FACTOR"
+            else
+                PENDING_ZOOM=""
             fi
-            PENDING_ZOOM="$ZOOM_FACTOR"
-        else
-            PENDING_ZOOM=""
         fi
         if [ "$(log_size)" -ge "$LOG_HARD_MAX_BYTES" ]; then
             RESTART_REASON=log

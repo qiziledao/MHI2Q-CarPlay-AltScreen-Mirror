@@ -243,6 +243,11 @@ if [ -f "$MMI_ZOOM_LOG" ]; then
 else
     echo "MMI_MIRROR_LOCAL_ZOOM_LOG=MISSING"
 fi
+if [ -f "$DEVICE_ROOT/mnt/app/root/mmi-mirror/scripts/libmmi_live_zoom.so" ]; then
+    echo "MMI_MIRROR_LIVE_ZOOM=INSTALLED"
+else
+    echo "MMI_MIRROR_LIVE_ZOOM=MISSING"
+fi
 
 # OEM layout observer is intentionally diagnostic-only in this branch.
 echo "OEM_LAYOUT_OBSERVER_MODE=OBSERVE_ONLY apply_to_carplay=0 apply_to_renderer=0"

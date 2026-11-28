@@ -539,7 +539,7 @@ if [ "$mirror_rc" -eq 0 ] && [ "$alt_rc" -eq 0 ] &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "V6 INSTALL SUCCESS" &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "V6_INSTALL_OK=YES version=6.1" &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "build=\$CPV6_BUILD_ID" &&
-   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "6.1.1-mirror-zoom-rc4" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "6.1.1-mirror-zoom-rc6" &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "V6_INSTALL_OK=PENDING" &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "cpv6_mark_success" &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "FINALIZE_SIGNAL_POLICY=IGNORE_CANCEL_AND_TIMEOUT" &&
@@ -648,7 +648,12 @@ if [ "$zoom_ok" = 1 ] && sh -n "$zoom_watcher"; then
         'WHEEL_ZOOM_INPUT magnification=30 delta=20 action=ZOOM_OUT steps=20' \
         >> "$zoom_dir/wheel.log"
     sleep 2
-    [ "$(sed -n 's/^scale=//p' "$zoom_dir/state")" = "0.650" ] || zoom_ok=0
+    [ "$(sed -n 's/^scale=//p' "$zoom_dir/state")" = "0.440" ] || zoom_ok=0
+    printf '%s\n' \
+        'WHEEL_ZOOM_INPUT magnification=40 delta=16 action=ZOOM_OUT steps=16' \
+        >> "$zoom_dir/wheel.log"
+    sleep 2
+    [ "$(sed -n 's/^scale=//p' "$zoom_dir/state")" = "0.400" ] || zoom_ok=0
     printf '%s\n' \
         'WHEEL_LIFECYCLE carplay_session=0 action=OBSERVE_ONLY' \
         >> "$zoom_dir/wheel.log"
@@ -671,13 +676,31 @@ else
     bad "MMI Mirror local zoom hooks are missing"
 fi
 
-begin_case "Mirror launcher applies wheel zoom once and cleans up"
+begin_case "Live zoom hook is a QNX ARM glViewport interposer"
+live_hook="$PACKAGE/Toolbox/apps/mmi-mirror/scripts/libmmi_live_zoom.so"
+live_hook_ok=1
+[ -s "$live_hook" ] || live_hook_ok=0
+file "$live_hook" 2>/dev/null | grep -q "ARM, EABI5" || live_hook_ok=0
+[ "$(xxd -p -s 0x24 -l 4 "$live_hook" 2>/dev/null)" = "02000005" ] || live_hook_ok=0
+objdump -T "$live_hook" 2>/dev/null | grep -q "glViewport" || live_hook_ok=0
+strings -a "$live_hook" | grep -q "/tmp/mmi-mirror-zoom.state" || live_hook_ok=0
+assert_contains "$mirror_runner" "LD_PRELOAD" || live_hook_ok=0
+assert_contains "$mirror_runner" "libmmi_live_zoom.so" || live_hook_ok=0
+assert_contains "$PACKAGE/Toolbox/scripts/install_mmi_mirror.sh" "libmmi_live_zoom.so" || live_hook_ok=0
+if [ "$live_hook_ok" = 1 ]; then
+    ok
+else
+    bad "live zoom hook is missing, not QNX ARM EABI5, or not wired into the launcher"
+fi
+
+begin_case "Mirror launcher keeps the renderer alive for live wheel zoom"
 zoom_runtime="$case_dir/mirror-runtime"
 zoom_tmp="$case_dir/mirror-tmp"
 mkdir -p "$zoom_runtime/scripts" "$zoom_tmp"
 cp "$PACKAGE/Toolbox/apps/mmi-mirror/scripts/start_mmi_mirror.sh" "$zoom_runtime/scripts/"
 cp "$PACKAGE/Toolbox/apps/mmi-mirror/scripts/mmi_mirror_zoom_watch.sh" "$zoom_runtime/scripts/"
 cp "$PACKAGE/Toolbox/apps/mmi-mirror/scripts/bounded_log.sh" "$zoom_runtime/scripts/"
+cp "$PACKAGE/Toolbox/apps/mmi-mirror/scripts/libmmi_live_zoom.so" "$zoom_runtime/scripts/"
 printf '%s\n' \
     'MMI_CLASSIC_FULL_SCALE=0.940' \
     'MMI_CLASSIC_SMALL_SCALE=0.940' \
@@ -694,6 +717,8 @@ chmod 755 "$fake_bin"
 printf 'scale=1.000\n' > "$zoom_tmp/state"
 MIRROR_ARGS_LOG="$zoom_tmp/args.log" \
 MMI_MIRROR_BIN="$fake_bin" \
+MMI_MIRROR_LIVE_ZOOM=1 \
+MMI_MIRROR_LIVE_ZOOM_PRELOAD=0 \
 MMI_MIRROR_LOG="$zoom_tmp/display.log" \
 MMI_MIRROR_ZOOM_STATE="$zoom_tmp/state" \
 MMI_MIRROR_ZOOM_RESTART="$zoom_tmp/restart" \
@@ -722,19 +747,19 @@ attempt=0
 while [ "$attempt" -lt 120 ]; do
     zoom_scale=$(sed -n 's/^scale=//p' "$zoom_tmp/state" 2>/dev/null | tail -n 1)
     zoom_starts=$(wc -l < "$zoom_tmp/args.log" 2>/dev/null | awk '{print $1+0}')
-    [ "$zoom_scale" = "1.240" ] && [ "${zoom_starts:-0}" -ge 2 ] && break
+    [ "$zoom_scale" = "1.240" ] && break
     sleep 0.1
     attempt=$((attempt + 1))
 done
 zoom_scale=$(sed -n 's/^scale=//p' "$zoom_tmp/state" 2>/dev/null | tail -n 1)
 zoom_starts=$(wc -l < "$zoom_tmp/args.log" 2>/dev/null | awk '{print $1+0}')
 [ "$zoom_scale" = "1.240" ] || zoom_launcher_ok=0
-[ "${zoom_starts:-0}" -ge 2 ] || zoom_launcher_ok=0
-grep -F -- '--classic-full-scale 1.166' "$zoom_tmp/args.log" >/dev/null 2>&1 ||
+[ "${zoom_starts:-0}" -eq 1 ] || zoom_launcher_ok=0
+grep -F -- '--classic-full-scale 0.940' "$zoom_tmp/args.log" >/dev/null 2>&1 ||
+    zoom_launcher_ok=0
+grep -F -- 'zoom_apply=live_glviewport_hook' "$zoom_tmp/display.log" >/dev/null 2>&1 ||
     zoom_launcher_ok=0
 grep -F -- '--verbose' "$zoom_tmp/args.log" >/dev/null 2>&1 && zoom_launcher_ok=0
-grep -F -- 'zoom_restart_policy=debounced_after_input_settles' "$zoom_tmp/display.log" >/dev/null 2>&1 ||
-    zoom_launcher_ok=0
 kill -TERM "$mirror_launcher_pid" 2>/dev/null || true
 wait "$mirror_launcher_pid" 2>/dev/null || true
 rm -f "$case_dir/mirror-launcher.pid"
@@ -767,7 +792,7 @@ fi
 if [ "$zoom_launcher_ok" = 1 ]; then
     ok
 else
-    bad "Mirror launcher zoom/restart/cleanup simulation failed"
+    bad "Mirror launcher live zoom/cleanup simulation failed"
 fi
 
 begin_case "Wheel zoom bridge emits OEM steps"
@@ -1232,7 +1257,7 @@ if command -v javac >/dev/null 2>&1 &&
        > "$case_dir/menu-bank-test.txt" 2>&1 &&
    java -cp "$menu_test_dir:$menu_stock:$menu_jar" UiContractTest \
        > "$case_dir/menu-ui-test.txt" 2>&1 &&
-   assert_contains "$case_dir/menu-bank-test.txt" "MENU_BANK=PASS ids=21 v6=21" &&
+   assert_contains "$case_dir/menu-bank-test.txt" "MENU_BANK=PASS ids=25 v6=25" &&
    assert_contains "$case_dir/menu-ui-test.txt" "UI_CONTRACT=PASS texts=50"; then
     menu_test_ok=1
 fi
@@ -1240,7 +1265,7 @@ if assert_contains "$menu_ui" 'newBank:fallback=' &&
    assert_contains "$menu_ui" 'factoryPatch:drawers:fallback=' &&
    assert_contains "$menu_ui" 'newFactory:fallback=' &&
    assert_contains "$menu_ui" 'i < DEFAULTS.length ? DEFAULTS[i] : 0' &&
-   assert_contains "$menu_ui" '0, 3, 3, 0, 0, 0, 0, 1, 1, 0, 0' &&
+   assert_contains "$menu_ui" '0, 20, 20, 0, 0, 0, 0, 1, 1, 0, 0' &&
    assert_contains "$menu_ui" 'return new ConnectivityModelBank();' &&
    assert_contains "$menu_ui" 'return new ConnectivityScreenFactory(fw);' &&
    [ "$menu_test_ok" = 1 ]; then

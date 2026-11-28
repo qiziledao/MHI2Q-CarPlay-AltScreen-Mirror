@@ -50,7 +50,7 @@ public class UiContractTest {
 
         if (values[1] != 0 || values[2] != 2 || values[3] != 1
                 || values[4] != 1 || values[5] != 1 || values[6] != 1
-                || values[7] != 2 || values[8] != 0 || values[9] != 0
+                || values[7] != 60 || values[8] != 0 || values[9] != 0
                 || values.length < 21 || values[18] != 0 || values[19] != 0
                 || values[20] != 2) {
             throw new AssertionError("config mapping mismatch");

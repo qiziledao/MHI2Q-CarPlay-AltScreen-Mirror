@@ -20,7 +20,7 @@ export PATH
 
 CPV6_PREFLIGHT_ONLY=${CARPLAY_V6_PREFLIGHT_ONLY:-0}
 CPV6_DEFAULT_MODE=${1:-${CARPLAY_V6_DEFAULT_MODE:-alt}}
-CPV6_BUILD_ID=6.1.1-mirror-zoom-rc4
+CPV6_BUILD_ID=6.1.1-mirror-zoom-rc6
 case "$CPV6_DEFAULT_MODE" in
     alt|mirror) ;;
     *)
@@ -92,6 +92,7 @@ cpv6_check_package() {
     cpv6_require "$CPV6_VOLUME/Toolbox/apps/mmi-mirror/maneuver_render-rgi98" || CPV6_OK=1
     cpv6_require "$CPV6_VOLUME/Toolbox/apps/mmi-mirror/scripts/start_mmi_mirror.sh" || CPV6_OK=1
     cpv6_require "$CPV6_VOLUME/Toolbox/apps/mmi-mirror/scripts/mmi_mirror_zoom_watch.sh" || CPV6_OK=1
+    cpv6_require "$CPV6_VOLUME/Toolbox/apps/mmi-mirror/scripts/libmmi_live_zoom.so" || CPV6_OK=1
     cpv6_require "$CPV6_VOLUME/Toolbox/apps/mmi-mirror/scripts/bounded_log.sh" || CPV6_OK=1
     cpv6_require "$CPV6_VOLUME/Toolbox/apps/mmi-mirror/scripts/restore_map.sh" || CPV6_OK=1
     [ "$CPV6_OK" = 0 ] || {
@@ -122,7 +123,7 @@ cpv6_check_package() {
         }
     done
     echo "PACKAGE_CHECK=PASS"
-    echo "MIRROR_ZOOM_PAYLOAD=PASS patched_renderer=YES watcher=YES unified_jar=YES"
+    echo "MIRROR_ZOOM_PAYLOAD=PASS patched_renderer=YES watcher=YES live_hook=YES unified_jar=YES"
 }
 
 cpv6_check_package || exit 1

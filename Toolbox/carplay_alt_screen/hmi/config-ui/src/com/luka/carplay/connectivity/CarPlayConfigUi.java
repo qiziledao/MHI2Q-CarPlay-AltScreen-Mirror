@@ -12,6 +12,8 @@ import de.audi.atip.base.IFrameworkAccess;
 import de.audi.atip.hmi.IDrawerContextConnectivity;
 import de.audi.atip.hmi.model.ChoiceModel;
 import de.audi.atip.hmi.model.HMIModel;
+import de.audi.atip.hmi.model.RangeModel;
+import de.audi.atip.hmi.model.RangeListener;
 import de.audi.atip.hmi.model.listener.DefaultChoiceListener;
 import de.audi.atip.hmi.view.HMIView;
 import de.audi.atip.hmi.view.IDrawerController;
@@ -76,7 +78,7 @@ public final class CarPlayConfigUi {
         2500905, 2500906, 2500907, 2500908, 2500909,
         2500910, 2500911, 2500912, 2500913, 2500914,
         2500915, 2500916, 2500917, 2500918, 2500919,
-        2500920
+        2500920, 2500921, 2500922, 2500923, 2500924
     };
     private static final int MODEL_COUNT = MODELS.length;
 
@@ -176,7 +178,16 @@ public final class CarPlayConfigUi {
 
         "经典/运动大地图位置联动",
         "关闭", "开启",
-        "开启后修改任一大型地图卡片位置，会同时更新经典和运动大地图。"
+        "开启后修改任一大型地图卡片位置，会同时更新经典和运动大地图。",
+
+        "1840x581（当前配置）",
+        "55 FPS（当前配置）",
+
+        "经典大地图卡片缩放（%）",
+        "运动大地图卡片缩放（%）",
+        "经典小地图卡片缩放（%）",
+        "运动小地图卡片缩放（%）",
+        "旋转旋钮调整卡片缩放，20-200%；停止旋转后自动应用。"
     };
 
     private static final String[] FALLBACK3_TEXTS = new String[]{
@@ -216,12 +227,16 @@ public final class CarPlayConfigUi {
     private static final int IDX_BOOT_SCREEN = 18;
     private static final int IDX_BOOT_ANIMATION = 19;
     private static final int IDX_BOOT_VOICE = 20;
+    private static final int IDX_SCALE_CLASSIC_BIG = 21;
+    private static final int IDX_SCALE_SPORT_BIG = 22;
+    private static final int IDX_SCALE_CLASSIC_SMALL = 23;
+    private static final int IDX_SCALE_SPORT_SMALL = 24;
 
     private static final String[] RESOLUTIONS = new String[]{
-        "1440x455", "1920x607", "1280x404", "1152x364", "720x228"
+        "1440x455", "1920x607", "1280x404", "1152x364", "720x228", "1840x581"
     };
     private static final String[] FPS_VALUES = new String[]{
-        "30", "60", "20", "15"
+        "30", "60", "20", "15", "55"
     };
     private static final String[] PHYSICAL_SIZES = new String[]{
         "200x75", "292x110", "365x138", "146x55"
@@ -252,11 +267,17 @@ public final class CarPlayConfigUi {
     };
 
     private static final int[] DEFAULTS = new int[]{
-        0, 1, 0, 0, 0, 0, 0, 0, 1, 1,
-        0, 3, 3, 0, 0, 0, 0, 1, 1, 0, 0
+        0, 1, 0, 0, 0, 0, 0, 100, 1, 1,
+        0, 20, 20, 0, 0, 0, 0, 1, 1, 0, 0,
+        100, 100, 80, 80
     };
     private static final int[] VALUES = new int[MODEL_COUNT];
     private static final ChoiceModel[] choiceModels = new ChoiceModel[MODEL_COUNT];
+    private static final RangeModel[] rangeModels = new RangeModel[MODEL_COUNT];
+    private static final Object ROTARY_APPLY_LOCK = new Object();
+    private static final Object ROTARY_QUEUE_LOCK = new Object();
+    private static final int[] ROTARY_PENDING = new int[MODEL_COUNT];
+    private static final boolean[] ROTARY_QUEUED = new boolean[MODEL_COUNT];
     private static final MenuItemController[] menuItems =
         new MenuItemController[MODEL_COUNT];
 
@@ -432,9 +453,9 @@ public final class CarPlayConfigUi {
                 String key = line.substring(0, eq).trim();
                 String value = line.substring(eq + 1).trim();
                 if ("day".equals(key)) {
-                    VALUES[IDX_CUSTOM_DAY] = match(value, ALPHA_VALUES, 3);
+                    VALUES[IDX_CUSTOM_DAY] = parsePercent(value, 20);
                 } else if ("night".equals(key)) {
-                    VALUES[IDX_CUSTOM_NIGHT] = match(value, ALPHA_VALUES, 3);
+                    VALUES[IDX_CUSTOM_NIGHT] = parsePercent(value, 20);
                 } else if ("classic_big".equals(key)) {
                     VALUES[IDX_CUSTOM_CLASSIC_BIG] = parseMenuIndex(value, 0);
                 } else if ("sport_big".equals(key)) {
@@ -443,6 +464,14 @@ public final class CarPlayConfigUi {
                     VALUES[IDX_CUSTOM_CLASSIC_SMALL] = parseMenuIndex(value, 0);
                 } else if ("sport_small".equals(key)) {
                     VALUES[IDX_CUSTOM_SPORT_SMALL] = parseMenuIndex(value, 0);
+                } else if ("classic_big_scale".equals(key)) {
+                    VALUES[IDX_SCALE_CLASSIC_BIG] = parsePercent(value, 100);
+                } else if ("sport_big_scale".equals(key)) {
+                    VALUES[IDX_SCALE_SPORT_BIG] = parsePercent(value, 100);
+                } else if ("classic_small_scale".equals(key)) {
+                    VALUES[IDX_SCALE_CLASSIC_SMALL] = parsePercent(value, 80);
+                } else if ("sport_small_scale".equals(key)) {
+                    VALUES[IDX_SCALE_SPORT_SMALL] = parsePercent(value, 80);
                 } else if ("link".equals(key)) {
                     VALUES[IDX_CUSTOM_LINK_BIG] = "1".equals(value) ? 1 : 0;
                 }
@@ -469,6 +498,26 @@ public final class CarPlayConfigUi {
         }
     }
 
+    private static int parsePercent(String value, int fallback) {
+        try {
+            int n = Integer.parseInt(value.trim());
+            return n < 0 ? 0 : (n > 100 ? 100 : n);
+        } catch (Throwable t) {
+            return fallback;
+        }
+    }
+
+    private static int parseOpacityPercent(String value) {
+        try {
+            double d = Double.parseDouble(value.trim());
+            if (d < 0.0) d = 0.0;
+            if (d > 1.0) d = 1.0;
+            return (int) (d * 100.0 + 0.5);
+        } catch (Throwable t) {
+            return 100;
+        }
+    }
+
     private static void parse(String section, String key, String value) {
         if ("card".equals(section) && "enable".equals(key)) {
             VALUES[IDX_CARD] = bool(value) ? 1 : 0;
@@ -483,7 +532,7 @@ public final class CarPlayConfigUi {
         } else if ("rgi".equals(section) && "enable".equals(key)) {
             VALUES[IDX_RGI] = bool(value) ? 1 : 0;
         } else if ("rgi".equals(section) && "opacity".equals(key)) {
-            VALUES[IDX_OPACITY] = match(value, OPACITIES, 0);
+            VALUES[IDX_OPACITY] = parseOpacityPercent(value);
         } else if ("rgi".equals(section) && "black_frame".equals(key)) {
             VALUES[IDX_BLACK_FRAME] = bool(value) ? 1 : 0;
         } else if ("rgi".equals(section) && "custom_pack".equals(key)) {
@@ -636,7 +685,7 @@ public final class CarPlayConfigUi {
             return new String[]{
                 "/bin/sh", RGI_MENU_HELPER, "set-alpha",
                 index == IDX_CUSTOM_DAY ? "day" : "night",
-                ALPHA_VALUES[value]
+                String.valueOf(value)
             };
         }
         if (index == IDX_CUSTOM_LINK_BIG) {
@@ -661,6 +710,78 @@ public final class CarPlayConfigUi {
         try { item.setLabelId(textId); } catch (Throwable t) {}
     }
 
+    private static void applyRotarySoon(final int index, final int value) {
+        synchronized (ROTARY_QUEUE_LOCK) {
+            ROTARY_PENDING[index] = value;
+            if (ROTARY_QUEUED[index]) return;
+            ROTARY_QUEUED[index] = true;
+        }
+        Thread worker = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    while (true) {
+                        try { Thread.sleep(450); } catch (Throwable t) {}
+                        int pending;
+                        synchronized (ROTARY_QUEUE_LOCK) {
+                            pending = ROTARY_PENDING[index];
+                        }
+                        applyRotary(index, pending);
+                        synchronized (ROTARY_QUEUE_LOCK) {
+                            if (ROTARY_PENDING[index] == pending) {
+                                ROTARY_QUEUED[index] = false;
+                                return;
+                            }
+                        }
+                    }
+                } catch (Throwable t) {
+                    synchronized (ROTARY_QUEUE_LOCK) {
+                        ROTARY_QUEUED[index] = false;
+                    }
+                    log("rotary apply failed: " + t);
+                }
+            }
+        });
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private static void applyRotary(int index, int value) {
+        synchronized (ROTARY_APPLY_LOCK) {
+            boolean ok = run(rangeCommand(index, value));
+            int status = TEXT_BASE + 45;
+            if (!ok) {
+                status = TEXT_BASE + 48;
+            } else if (VALUES[IDX_MODE] == 1) {
+                status = TEXT_BASE + 49;
+            } else {
+                int applyIndex = isScaleIndex(index)
+                    ? scaleApplyIndex(index) : index;
+                if (!run(new String[]{"/bin/sh", APPLY_HELPER,
+                        String.valueOf(applyIndex)})) {
+                    status = TEXT_BASE + 48;
+                }
+            }
+            VALUES[index] = value;
+            setStatus(status);
+            log("rotary setting index=" + index + " value=" + value
+                + " status=" + (status - TEXT_BASE));
+        }
+    }
+
+    private static String[] rangeCommand(int index, int value) {
+        if (index == IDX_CUSTOM_DAY || index == IDX_CUSTOM_NIGHT) {
+            return new String[]{"/bin/sh", RGI_MENU_HELPER, "set-alpha",
+                index == IDX_CUSTOM_DAY ? "day" : "night",
+                String.valueOf(value)};
+        }
+        if (index == IDX_OPACITY) {
+            return new String[]{"/bin/sh", CFG_HELPER, "set",
+                "rgi", "opacity", scaleArg(value)};
+        }
+        return new String[]{"/bin/sh", RGI_MENU_HELPER, "set-scale",
+            scaleLayout(index), scaleArg(value)};
+    }
+
     private static String[] setting(int index, int value) {
         if (index == IDX_CARD) {
             return new String[]{"card", "enable", value != 0 ? "true" : "false"};
@@ -681,7 +802,7 @@ public final class CarPlayConfigUi {
             return new String[]{"rgi", "enable", value != 0 ? "true" : "false"};
         }
         if (index == IDX_OPACITY) {
-            return new String[]{"rgi", "opacity", OPACITIES[value]};
+            return new String[]{"rgi", "opacity", scaleArg(value)};
         }
         if (index == IDX_BLACK_FRAME) {
             return new String[]{"rgi", "black_frame", value != 0 ? "1" : "0"};
@@ -729,14 +850,104 @@ public final class CarPlayConfigUi {
 
     private static synchronized void showAll() {
         for (int i = 0; i < MODELS.length; i++) {
-            ChoiceModel model = choiceModels[i];
-            if (model != null) {
-                try { model.setValue(VALUES[i]); } catch (Throwable t) {}
+            ChoiceModel choice = choiceModels[i];
+            if (choice != null) {
+                try { choice.setValue(VALUES[i]); } catch (Throwable t) {}
+            }
+            RangeModel range = rangeModels[i];
+            if (range != null) {
+                try {
+                    if (range.getValue() != VALUES[i]) range.setValue(VALUES[i]);
+                } catch (Throwable t) {}
             }
         }
     }
 
-    private static ChoiceModel createModelFor(final int index) {
+    private static boolean isRangeIndex(int index) {
+        return index == IDX_CUSTOM_DAY || index == IDX_CUSTOM_NIGHT
+            || index == IDX_OPACITY
+            || (index >= IDX_SCALE_CLASSIC_BIG && index <= IDX_SCALE_SPORT_SMALL);
+    }
+
+    private static int rangeMin(int index) {
+        return isScaleIndex(index) ? 20 : 0;
+    }
+
+    private static int rangeMax(int index) {
+        return isScaleIndex(index) ? 200 : 100;
+    }
+
+    private static int rangeStep(int index) {
+        return 5;
+    }
+
+    private static boolean isScaleIndex(int index) {
+        return index >= IDX_SCALE_CLASSIC_BIG && index <= IDX_SCALE_SPORT_SMALL;
+    }
+
+    private static String scaleLayout(int index) {
+        if (index == IDX_SCALE_SPORT_BIG) return "sport_big";
+        if (index == IDX_SCALE_CLASSIC_SMALL) return "classic_small";
+        if (index == IDX_SCALE_SPORT_SMALL) return "sport_small";
+        return "classic_big";
+    }
+
+    private static int scaleApplyIndex(int index) {
+        if (index == IDX_SCALE_SPORT_BIG) return IDX_CUSTOM_SPORT_BIG;
+        if (index == IDX_SCALE_CLASSIC_SMALL) return IDX_CUSTOM_CLASSIC_SMALL;
+        if (index == IDX_SCALE_SPORT_SMALL) return IDX_CUSTOM_SPORT_SMALL;
+        return IDX_CUSTOM_CLASSIC_BIG;
+    }
+
+    private static String scaleArg(int value) {
+        int whole = value / 100;
+        int frac = value % 100;
+        return whole + "." + (frac < 10 ? "0" + frac : String.valueOf(frac));
+    }
+
+    private static void attachRangeListener(final int index, final RangeModel model) {
+        final int min = rangeMin(index);
+        final int max = rangeMax(index);
+        model.setRangeListener(new RangeListener() {
+            public void increment(int id, int steps, int terminal) {
+                step(index, model, model.getValue() + steps, min, max);
+            }
+
+            public void decrement(int id, int steps, int terminal) {
+                step(index, model, model.getValue() - steps, min, max);
+            }
+
+            public void keyPressed(int id, int a, int b) {}
+            public void keyReleased(int id, int a, int b) {}
+            public void keyTyped(int id, int a, int b) {}
+            public void keyLongTyped(int id, int a, int b) {}
+        });
+    }
+
+    private static void step(int index, RangeModel model, int value,
+                             int min, int max) {
+        if (value < min) value = min;
+        if (value > max) value = max;
+        if (value == model.getValue()) return;
+        model.setValue(value);
+        VALUES[index] = value;
+        applyRotarySoon(index, value);
+    }
+
+    private static HMIModel createModelFor(final int index) {
+        if (isRangeIndex(index)) {
+            RangeModel model = new RangeModel(MODELS[index]);
+            int min = rangeMin(index);
+            int max = rangeMax(index);
+            model.setLimits(min, max, rangeStep(index), min);
+            int initial = VALUES[index];
+            if (initial < min) initial = min;
+            if (initial > max) initial = max;
+            model.setValue(initial);
+            attachRangeListener(index, model);
+            rangeModels[index] = model;
+            return model;
+        }
         final ChoiceModel model = new ChoiceModel(MODELS[index]);
         model.setChoiceListener(new DefaultChoiceListener() {
             public void itemSelected(int id, int value, int unused, int terminal) {
@@ -843,6 +1054,28 @@ public final class CarPlayConfigUi {
             return drawers;
         }
 
+        public IDrawerController[] getSelectionDrawers(int terminal) {
+            mark("getSelectionDrawers:begin");
+            IDrawerController[] drawers = super.getSelectionDrawers(terminal);
+            mark("getSelectionDrawers:count="
+                + (drawers == null ? -1 : drawers.length));
+            if (drawers != null) {
+                boolean added = false;
+                for (int i = 0; i < drawers.length && !added; i++) {
+                    if (!(drawers[i] instanceof DrawerController)) continue;
+                    try {
+                        added = patchSelectionDrawer(
+                            (DrawerController) drawers[i], terminal);
+                        mark("selectionDrawer:patched=" + added);
+                    } catch (Throwable t) {
+                        mark("selectionDrawer:failed=" + t);
+                        log("selection drawer patch failed: " + t);
+                    }
+                }
+            }
+            return drawers;
+        }
+
         protected Screen createScreen(int id, int terminal) {
             Screen screen = super.createScreen(id, terminal);
             if (id == SCREEN_ABOUT_CARPLAY) {
@@ -886,6 +1119,67 @@ public final class CarPlayConfigUi {
             if (status == 0 && id >= TEXT3_BASE
                     && id < TEXT3_BASE + FALLBACK3_TEXTS.length) return 8;
             return status;
+        }
+
+        private boolean patchSelectionDrawer(DrawerController drawer, int terminal) {
+            Object main = drawer.getDrawerMain();
+            if (!(main instanceof AbstractWidgetController)) return false;
+            AbstractWidgetController mainCtrl = (AbstractWidgetController) main;
+            if (mainCtrl.getChildrenSize() == 0) return false;
+            AbstractWidget first = mainCtrl.getChild(0);
+            if (!(first instanceof MenuController)) return false;
+            MenuController menu = (MenuController) first;
+
+            MenuItemController reference = null;
+            List children = menu.getChildren();
+            for (int i = 0; i < children.size(); i++) {
+                Object child = children.get(i);
+                if (!(child instanceof MenuItemController)) continue;
+                MenuItemController item = (MenuItemController) child;
+                if (item.getEvent() == EVENT_ABOUT_CARPLAY) return false;
+                if (reference == null) reference = item;
+            }
+
+            MenuItemController item = new MenuItemController();
+            CompositeRendererHigh renderer = new CompositeRendererHigh(item);
+            item.setRenderer(renderer);
+            item.setBitmaps(reference != null && reference.getBitmapIndices() != null
+                ? reference.getBitmapIndices() : SUBMENU_BITMAPS);
+            renderer.setFonts(reference != null
+                && reference.getRenderer() instanceof AbstractRendererHigh
+                && ((AbstractRendererHigh) reference.getRenderer()).getFonts() != null
+                ? ((AbstractRendererHigh) reference.getRenderer()).getFonts()
+                : FontFactory.getFonts(0, terminal, getFramework()));
+            item.setEvent(EVENT_ABOUT_CARPLAY);
+            item.setLabelId(TEXT_BASE);
+            item.setGlassplateInsetsBottom(6);
+            item.setGlassplateInsetsTop(7);
+            item.setInternalID(INTERNAL_ID_OPT_CARPLAY);
+            item.setType(MenuItemController.TYPE_SUBMENU);
+            item.setWidgetID(1);
+            menu.addWithPosition(item, 0);
+
+            PropertyObject[] props = drawer.getPropertyObjects();
+            if (props != null) {
+                PropertyObject referenceProp = null;
+                for (int i = 0; i < props.length; i++) {
+                    if (reference != null && props[i] != null
+                            && props[i].getWidget() == reference) {
+                        referenceProp = props[i];
+                        break;
+                    }
+                }
+                PropertyObject[] grown = new PropertyObject[props.length + 1];
+                System.arraycopy(props, 0, grown, 0, props.length);
+                grown[props.length] = new PropertyObject(
+                    item, 1, -2, -2,
+                    referenceProp != null ? referenceProp.getCategories()
+                        : new int[]{IDrawerContextConnectivity.CONTEXT_CONNECTIVITY_CONNECTIVITY},
+                    referenceProp != null ? referenceProp.getContextIDs() : null,
+                    null, null, null);
+                drawer.setPropertyObjects(grown);
+            }
+            return true;
         }
 
         private void patchOptionDrawer(DrawerController drawer, int terminal) {
@@ -1001,6 +1295,25 @@ public final class CarPlayConfigUi {
             return item;
         }
 
+        private MenuItemController rotary(int terminal, int index, int label,
+                                          int hint, int internalId) {
+            MenuItemController item = new MenuItemController();
+            CompositeRendererHigh renderer = new CompositeRendererHigh(item);
+            item.setRenderer(renderer);
+            item.setBitmaps(COMBO_BITMAPS);
+            renderer.setFonts(FontFactory.getFonts(3, terminal, getFramework()));
+            item.setModelID(MODELS[index]);
+            item.setLabelId(label);
+            item.setInfolineTextIdEnabled(hint);
+            item.setHasInfolineDisclaimer(false);
+            item.setGlassplateInsetsBottom(6);
+            item.setGlassplateInsetsTop(7);
+            item.setInternalID(internalId);
+            item.setType(MenuItemController.TYPE_ROTARY);
+            item.setWidgetID(1);
+            return item;
+        }
+
         private void buildSettingsScreen(Screen screenObject, int terminal) {
             if (!(screenObject instanceof AbstractScreenWidget)) return;
             AbstractScreenWidget screen = (AbstractScreenWidget) screenObject;
@@ -1056,7 +1369,7 @@ public final class CarPlayConfigUi {
 
             MenuItemController resolutionItem = combo(terminal, IDX_RESOLUTION, TEXT_BASE + 12,
                 new int[]{TEXT_BASE + 13, TEXT_BASE + 14, TEXT_BASE + 15,
-                    TEXT_BASE + 16, TEXT_BASE + 17},
+                    TEXT_BASE + 16, TEXT_BASE + 17, TEXT2_BASE + 54},
                 TEXT_BASE + 18, 2509953);
             register(screen, IDX_RESOLUTION, resolutionItem);
             pageMenu.addWithPosition(resolutionItem, pos++);
@@ -1064,7 +1377,7 @@ public final class CarPlayConfigUi {
 
             MenuItemController fpsItem = combo(terminal, IDX_FPS, TEXT_BASE + 19,
                 new int[]{TEXT_BASE + 20, TEXT_BASE + 21, TEXT_BASE + 22,
-                    TEXT_BASE + 23}, TEXT_BASE + 24, 2509954);
+                    TEXT_BASE + 23, TEXT2_BASE + 55}, TEXT_BASE + 24, 2509954);
             register(screen, IDX_FPS, fpsItem);
             pageMenu.addWithPosition(fpsItem, pos++);
             menuItems[IDX_FPS] = fpsItem;
@@ -1082,10 +1395,8 @@ public final class CarPlayConfigUi {
             pageMenu.addWithPosition(rgiItem, pos++);
             menuItems[IDX_RGI] = rgiItem;
 
-            MenuItemController opacityItem = combo(terminal, IDX_OPACITY, TEXT_BASE + 33,
-                new int[]{TEXT_BASE + 34, TEXT_BASE + 35, TEXT_BASE + 36,
-                    TEXT_BASE + 37, TEXT_BASE + 38},
-                TEXT_BASE + 39, 2509957);
+            MenuItemController opacityItem = rotary(terminal, IDX_OPACITY,
+                TEXT_BASE + 33, TEXT_BASE + 39, 2509957);
             register(screen, IDX_OPACITY, opacityItem);
             pageMenu.addWithPosition(opacityItem, pos++);
             menuItems[IDX_OPACITY] = opacityItem;
@@ -1132,25 +1443,41 @@ public final class CarPlayConfigUi {
             pageMenu.addWithPosition(customPackItem, pos++);
             menuItems[IDX_CUSTOM_PACK] = customPackItem;
 
-            MenuItemController customDayItem = combo(terminal, IDX_CUSTOM_DAY,
-                TEXT2_BASE + 4,
-                new int[]{TEXT2_BASE + 5, TEXT2_BASE + 6, TEXT2_BASE + 7,
-                    TEXT2_BASE + 8, TEXT2_BASE + 9, TEXT2_BASE + 10,
-                    TEXT2_BASE + 11},
-                TEXT2_BASE + 12, 2509962);
+            MenuItemController customDayItem = rotary(terminal, IDX_CUSTOM_DAY,
+                TEXT2_BASE + 4, TEXT2_BASE + 12, 2509962);
             register(screen, IDX_CUSTOM_DAY, customDayItem);
             pageMenu.addWithPosition(customDayItem, pos++);
             menuItems[IDX_CUSTOM_DAY] = customDayItem;
 
-            MenuItemController customNightItem = combo(terminal, IDX_CUSTOM_NIGHT,
-                TEXT2_BASE + 13,
-                new int[]{TEXT2_BASE + 14, TEXT2_BASE + 15, TEXT2_BASE + 16,
-                    TEXT2_BASE + 17, TEXT2_BASE + 18, TEXT2_BASE + 19,
-                    TEXT2_BASE + 20},
-                TEXT2_BASE + 21, 2509963);
+            MenuItemController customNightItem = rotary(terminal, IDX_CUSTOM_NIGHT,
+                TEXT2_BASE + 13, TEXT2_BASE + 21, 2509963);
             register(screen, IDX_CUSTOM_NIGHT, customNightItem);
             pageMenu.addWithPosition(customNightItem, pos++);
             menuItems[IDX_CUSTOM_NIGHT] = customNightItem;
+
+            MenuItemController scaleClassicBigItem = rotary(terminal,
+                IDX_SCALE_CLASSIC_BIG, TEXT2_BASE + 56, TEXT2_BASE + 60, 2509972);
+            register(screen, IDX_SCALE_CLASSIC_BIG, scaleClassicBigItem);
+            pageMenu.addWithPosition(scaleClassicBigItem, pos++);
+            menuItems[IDX_SCALE_CLASSIC_BIG] = scaleClassicBigItem;
+
+            MenuItemController scaleSportBigItem = rotary(terminal,
+                IDX_SCALE_SPORT_BIG, TEXT2_BASE + 57, TEXT2_BASE + 60, 2509973);
+            register(screen, IDX_SCALE_SPORT_BIG, scaleSportBigItem);
+            pageMenu.addWithPosition(scaleSportBigItem, pos++);
+            menuItems[IDX_SCALE_SPORT_BIG] = scaleSportBigItem;
+
+            MenuItemController scaleClassicSmallItem = rotary(terminal,
+                IDX_SCALE_CLASSIC_SMALL, TEXT2_BASE + 58, TEXT2_BASE + 60, 2509974);
+            register(screen, IDX_SCALE_CLASSIC_SMALL, scaleClassicSmallItem);
+            pageMenu.addWithPosition(scaleClassicSmallItem, pos++);
+            menuItems[IDX_SCALE_CLASSIC_SMALL] = scaleClassicSmallItem;
+
+            MenuItemController scaleSportSmallItem = rotary(terminal,
+                IDX_SCALE_SPORT_SMALL, TEXT2_BASE + 59, TEXT2_BASE + 60, 2509975);
+            register(screen, IDX_SCALE_SPORT_SMALL, scaleSportSmallItem);
+            pageMenu.addWithPosition(scaleSportSmallItem, pos++);
+            menuItems[IDX_SCALE_SPORT_SMALL] = scaleSportSmallItem;
 
             int[] placeOptions = new int[]{
                 TEXT2_BASE + 23, TEXT2_BASE + 24, TEXT2_BASE + 25,

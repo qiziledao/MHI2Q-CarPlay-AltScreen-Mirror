@@ -1,5 +1,5 @@
 # MMI Mirror V2.2 + CarPlay V6 native-menu candidate manifest.
 # These three files form the exact on-SD artifact set for V6 validation.
 680b0389d4c122c9b00f9bb59b19b2ed3bce4c9c4380b90a05136cbaa8e1fa84  mmi-mirror-display
-77c49fb42bde6ea4adcf3f862e343d41adb8f94153baa2a573eab0b9bc9c24ea  carplay_hook-unified.jar
+a2ee476a8ac8323eb3f324f255ef5a54738771cda2c3faa7c41446043bf64435  carplay_hook-unified.jar
 0ef8a2a70e0aa02f595598960f35d82257f7367eb99acf37566327038c5a9cd8  maneuver_render-rgi98

@@ -12,7 +12,7 @@ STOP=${MMI_MIRROR_ZOOM_STOP:-/tmp/mmi-mirror-zoom.stop}
 ZOOM_LOG=${MMI_MIRROR_ZOOM_LOG:-/tmp/mmi-mirror-zoom.log}
 CHUNK=${MMI_MIRROR_ZOOM_CHUNK:-/tmp/mmi-mirror-zoom.chunk.$$}
 STEP=${MMI_MIRROR_ZOOM_STEP:-0.04}
-MIN_SCALE=${MMI_MIRROR_ZOOM_MIN:-0.65}
+MIN_SCALE=${MMI_MIRROR_ZOOM_MIN:-0.40}
 MAX_SCALE=${MMI_MIRROR_ZOOM_MAX:-1.50}
 
 valid_number() {
@@ -48,14 +48,34 @@ offset=0
 printf '%s MMI_MIRROR_LOCAL_ZOOM watcher=started scale=%s wheel_log=%s\n' \
     "$(date '+%Y-%m-%d %H:%M:%S')" "$factor" "$WHEEL_LOG" >> "$ZOOM_LOG" 2>/dev/null || true
 
+# Prefer a 200ms tick so the viewport hook tracks the wheel closely; fall back
+# to one second when the QNX image has no usleep utility. The probe runs after
+# the initial offset is captured, so wheel events written during the probe are
+# still processed.
+TICK_CMD="sleep 1"
+if command -v usleep >/dev/null 2>&1; then
+    TICK_CMD="usleep 200000"
+else
+    tick_start=$(date +%s 2>/dev/null | awk '{print $1+0}')
+    tick_i=0
+    while [ "$tick_i" -lt 10 ]; do
+        sleep 0.2 2>/dev/null || true
+        tick_i=$((tick_i + 1))
+    done
+    tick_end=$(date +%s 2>/dev/null | awk '{print $1+0}')
+    if [ "${tick_start:-0}" -gt 0 ] && [ "${tick_end:-0}" -gt "${tick_start:-0}" ]; then
+        TICK_CMD="sleep 0.2"
+    fi
+fi
+
 while [ ! -f "$STOP" ]; do
-    [ -f "$WHEEL_LOG" ] || { sleep 1; continue; }
+    [ -f "$WHEEL_LOG" ] || { $TICK_CMD; continue; }
     size=$(wc -c < "$WHEEL_LOG" 2>/dev/null | awk '{print $1+0}')
     [ "${size:-0}" -ge "$offset" ] || offset=0
     if [ "${size:-0}" -gt "$offset" ]; then
         tail -c "+$((offset + 1))" "$WHEEL_LOG" > "$CHUNK" 2>/dev/null || {
             offset=$size
-            sleep 1
+            $TICK_CMD
             continue
         }
         parsed=$(awk '
@@ -100,7 +120,7 @@ while [ ! -f "$STOP" ]; do
             fi
         fi
     fi
-    sleep 1
+    $TICK_CMD
 done
 
 cleanup

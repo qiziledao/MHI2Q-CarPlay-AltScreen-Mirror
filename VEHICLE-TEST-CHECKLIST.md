@@ -77,6 +77,20 @@ RESULT: SUCCESS
 如果日志显示 `PHASE=DISCLAIMER_GATE result=TRIGGER`，随后出现
 `PHASE=DISCLAIMER_AUDIO result=PLAYED`，表示触发和播放链路正常。
 
+### 第三步补充：菜单值与旋钮
+
+1. 打开菜单，确认“第二屏分辨率”显示 `1840x581（当前配置）`，
+   “第二屏帧率”显示 `55 FPS（当前配置）`，没有被回退成 1440x455 / 30。
+2. 在“连接管理器”选择抽屉第一行应能看到 V6 设置入口，与连接条目同级；
+   进入后仍可打开“关于 Apple CarPlay”。
+3. 选中“RGI 黑底不透明度”，用中控旋钮旋转，确认数值以 5% 步进变化；
+   停止旋转约 0.5 秒后自动应用，第二屏不重启。
+4. 选中“白天底板透明度 / 黑夜底板透明度”，旋转到 40–60%，确认自定义
+   格式 2 卡片底板同步变化。
+5. 选中四种“卡片缩放（%）”，分别旋转到约 80% 和 120%，确认对应布局的
+   卡片缩放；停止旋转后自动应用。格式 1 包的外观仍由包内图片决定。
+6. 日志应包含 `rotary setting index=...`，且不应出现 `reboot_required=YES`。
+
 ## 第四步：FPS 设置不重启第二屏
 
 1. 在原生菜单把帧率从 30 改为 60。
@@ -173,10 +187,13 @@ CarPlay 直显 -> MMI Mirror -> CarPlay 直显
 2. 分别向上、向下滚动方向盘右侧滚轮。
 3. 确认 MMI Mirror 内的 CarPlay 地图缩放方向和步数正确；一次回调里带
    `steps=2..16` 时，镜像画面应与地图缩放同一量。
-4. 快速连续滚动并反向滚动，确认不会过冲、卡死或在一次操作后继续漂移。
+4. 快速连续滚动并反向滚动，确认不会过冲、卡死或在一次操作后继续漂移；
+   向下滚动应能缩到约 0.40，之后不再继续缩小。
 5. 断开并重新连接 CarPlay，确认上一次会话的滚轮输入不会在下一会话重放。
-6. 滚轮停止后，MMI Mirror 渲染器允许短时重启一次；连续滚动期间不应每秒
-   重启。重启不应影响整个车机、HMI 或 CarPlay 会话，完成后第二屏应自动恢复。
+6. 滚动过程中镜像画面应实时缩放；滚轮停止后渲染器不应因为缩放重启。
+   若看到重启，检查 `/tmp/mmi-mirror-display.log` 是否有
+   `live_zoom=1` 和 `zoom_apply=live_glviewport_hook`；没有则说明
+   `libmmi_live_zoom.so` 未加载，launcher 会回退到 RC4 的重启方案。
 7. 断开并重新连接 CarPlay，或退出 MMI Mirror / 切换模式后再次进入，确认
    画面回到 1.000 缩放，不会继承上一次的缩放状态。
 8. 需要详细诊断时设置 `MMI_MIRROR_VERBOSE=1`；默认不写 `--verbose`，日志
@@ -189,15 +206,16 @@ CarPlay 直显 -> MMI Mirror -> CarPlay 直显
 WHEEL_CALLBACK_RAW
 WHEEL_ZOOM_INPUT
 MMI_MIRROR_LOCAL_ZOOM net_steps=
+live_zoom=1
+zoom_apply=live_glviewport_hook
 PHASE=WHEEL_ZOOM_QUEUE
 PHASE=WHEEL_ZOOM_PACED_SEND
 PHASE=CLUSTER_ZOOM_SUBMIT
 ```
 
-镜像本地放大的 Native 日志应出现 `image_zoom=`、`profiles:` 和
-`zoom_restart_policy=debounced_after_input_settles`；放大超过一屏时，
-`layout:`（仅 `MMI_MIRROR_VERBOSE=1`）中的 destination 可大于 `1440x455`，
-左下坐标可为负。这是居中裁切，不是越界错误。
+镜像本地放大的 Native 日志应出现 `image_zoom=1.000`、`live_zoom=1` 和
+`zoom_apply=live_glviewport_hook`。viewport 缩放不改变 destination 矩形，
+所以 `layout:` 仍显示基础 scale（约 0.94），这是预期行为。
 
 ## 第十步：第二屏开机动画
 

@@ -1,6 +1,6 @@
 ###########################################################################################
 #
-# CarPlay V6.1.1 Mirror Zoom RC4 - minimal Green Menu
+# CarPlay V6.1.1 Mirror Zoom RC6 - minimal Green Menu
 #
 # Main -> MQBCoding -> Customization -> CarPlay V6
 #
@@ -10,17 +10,17 @@ screen "CarPlay V6" Customization
 
 keyValue
     value    String sys 0x00000000 0
-    label    "V6.1.1 Mirror Zoom RC4 - install, uninstall and restore"
+    label    "V6.1.1 Mirror Zoom RC6 - install, uninstall and restore"
     poll     0
 
 keyValue
     value    String sys 0x00000000 0
-    label    "Includes CarPlay direct display and MMI Mirror wheel zoom."
+    label    "Includes CarPlay direct display and live MMI Mirror wheel zoom."
     poll     0
 
 keyValue
     value    String sys 0x00000000 0
-    label    "After reboot: MMI Mirror mode uses the right wheel roller to zoom."
+    label    "Wheel zoom applies every frame; the mirror renderer does not restart."
     poll     0
 
 keyValue
@@ -50,7 +50,7 @@ keyValue
 
 script
    value    sys 1 0x0100 "/eso/hmi/engdefs/scripts/mqb/carplay_v6_install_alt.sh"
-   label    "INSTALL / UPDATE - default CarPlay display (Mirror zoom included)"
+   label    "INSTALL / UPDATE - default CarPlay display (live Mirror zoom included)"
 
 script
    value    sys 1 0x0100 "/eso/hmi/engdefs/scripts/mqb/carplay_v6_uninstall.sh"

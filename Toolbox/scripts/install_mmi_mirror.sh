@@ -110,7 +110,8 @@ runtime_valid() {
 runtime_zoom_valid() {
     DIR="$1"
     runtime_valid "${DIR}" && \
-    [ -f "${DIR}/scripts/mmi_mirror_zoom_watch.sh" ]
+    [ -f "${DIR}/scripts/mmi_mirror_zoom_watch.sh" ] && \
+    [ -f "${DIR}/scripts/libmmi_live_zoom.so" ]
 }
 
 count_rgi_native_payloads() {
@@ -300,11 +301,13 @@ find_payload() {
 
     if [ -f "${APP_SOURCE}/scripts/start_mmi_mirror.sh" ] && \
        [ -f "${APP_SOURCE}/scripts/mmi_mirror_zoom_watch.sh" ] && \
+       [ -f "${APP_SOURCE}/scripts/libmmi_live_zoom.so" ] && \
        [ -f "${APP_SOURCE}/scripts/bounded_log.sh" ] && \
        [ -f "${APP_SOURCE}/scripts/restore_map.sh" ]; then
         RUNTIME_SCRIPTS="${APP_SOURCE}/scripts"
     elif [ -f "${VOLUME}/MMI-Mirror/scripts/start_mmi_mirror.sh" ] && \
          [ -f "${VOLUME}/MMI-Mirror/scripts/mmi_mirror_zoom_watch.sh" ] && \
+         [ -f "${VOLUME}/MMI-Mirror/scripts/libmmi_live_zoom.so" ] && \
          [ -f "${VOLUME}/MMI-Mirror/scripts/bounded_log.sh" ] && \
          [ -f "${VOLUME}/MMI-Mirror/scripts/restore_map.sh" ]; then
         RUNTIME_SCRIPTS="${VOLUME}/MMI-Mirror/scripts"
@@ -475,6 +478,7 @@ mkdir -p "${STAGE_DIR}/scripts" || fail "Could not create staging directory"
 copy_checked "${BINARY_SOURCE}" "${STAGE_DIR}/mmi-mirror-display" 755
 copy_checked "${RUNTIME_SCRIPTS}/start_mmi_mirror.sh" "${STAGE_DIR}/scripts/start_mmi_mirror.sh" 755
 copy_checked "${RUNTIME_SCRIPTS}/mmi_mirror_zoom_watch.sh" "${STAGE_DIR}/scripts/mmi_mirror_zoom_watch.sh" 755
+copy_checked "${RUNTIME_SCRIPTS}/libmmi_live_zoom.so" "${STAGE_DIR}/scripts/libmmi_live_zoom.so" 755
 copy_checked "${RUNTIME_SCRIPTS}/bounded_log.sh" "${STAGE_DIR}/scripts/bounded_log.sh" 755
 copy_checked "${RUNTIME_SCRIPTS}/restore_map.sh" "${STAGE_DIR}/scripts/restore_map.sh" 755
 
@@ -499,6 +503,8 @@ fi
     echo "NativeContextRouting=removed"
     echo "MirrorImageZoom=LOCAL_SCALE_CROP_V1"
     echo "MirrorZoomWatcher=${APP_TARGET}/scripts/mmi_mirror_zoom_watch.sh"
+    echo "MirrorLiveZoom=LD_PRELOAD_GLVIEWPORT_V1"
+    echo "MirrorLiveZoomLib=${APP_TARGET}/scripts/libmmi_live_zoom.so"
     echo "MirrorZoomApply=debounced_renderer_restart"
     echo "MirrorZoomStepSource=steps_field"
     echo "MirrorZoomSessionReset=yes"
