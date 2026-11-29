@@ -20,7 +20,7 @@ export PATH
 
 CPV6_PREFLIGHT_ONLY=${CARPLAY_V6_PREFLIGHT_ONLY:-0}
 CPV6_DEFAULT_MODE=${1:-${CARPLAY_V6_DEFAULT_MODE:-alt}}
-CPV6_BUILD_ID=6.1.1-mirror-zoom-rc6
+CPV6_BUILD_ID=6.1.1-mirror-zoom-rc7
 case "$CPV6_DEFAULT_MODE" in
     alt|mirror) ;;
     *)
@@ -85,6 +85,7 @@ cpv6_check_package() {
     cpv6_require "$CPV6_SCRIPTS/stop_mmi_cockpit_carplay_test.sh" || CPV6_OK=1
     cpv6_require "$CPV6_VOLUME/Toolbox/carplay_alt_screen/hmi/carplay_hook-basevideo3.jar" || CPV6_OK=1
     cpv6_require "$CPV6_VOLUME/Toolbox/carplay_alt_screen/universal/libcarplay_altscreen.so" || CPV6_OK=1
+    cpv6_require "$CPV6_VOLUME/Toolbox/carplay_alt_screen/universal/libmmi_card_reload.so" || CPV6_OK=1
     cpv6_require "$CPV6_VOLUME/Toolbox/apps/carplay-rgi/carplay_hook.jar" || CPV6_OK=1
     cpv6_require "$CPV6_VOLUME/Toolbox/apps/carplay-rgi/maneuver_render" || CPV6_OK=1
     cpv6_require "$CPV6_VOLUME/Toolbox/apps/mmi-mirror/carplay_hook-unified.jar" || CPV6_OK=1
@@ -247,11 +248,19 @@ cpv6_mark() {
 }
 
 cpv6_mark_success() {
+    cpv6_success_fp=$(cpv6_artifact_cksum \
+        "$CPV6_VOLUME/V6-PACKAGE-FINGERPRINT.txt")
     {
         echo "version=6.1"
         echo "build=$CPV6_BUILD_ID"
         echo "step=complete"
         echo "default_mode=$CPV6_DEFAULT_MODE"
+        echo "package_fingerprint_cksum=$cpv6_success_fp"
+        cpv6_runtime_artifacts | while read cpv6_sa_label cpv6_sa_path; do
+            [ -n "$cpv6_sa_label" ] || continue
+            printf 'installed_%s_cksum=%s\n' "$cpv6_sa_label" \
+                "$(cpv6_artifact_cksum "$cpv6_sa_path")"
+        done
         printf 'V6_INSTALL_OK=YES version=6.1 build=%s mode=%s reboot_required=YES\n' \
             "$CPV6_BUILD_ID" "$CPV6_DEFAULT_MODE"
     } > "$CPV6_STATE/V6-INSTALL-STATE.txt" || return 1
@@ -284,6 +293,53 @@ cpv6_copy_verified() {
         rm -f "$2" 2>/dev/null || true
         return 1
     }
+    return 0
+}
+
+cpv6_copy_if_changed() {
+    if [ -f "$2" ] && [ "$(cksum < "$1")" = "$(cksum < "$2")" ]; then
+        return 0
+    fi
+    cpv6_copy_verified "$1" "$2"
+}
+
+cpv6_install_startup_payloads() {
+    # Daily operations must work without the SD: stage the startup-logo
+    # variants and startup-voice payloads on the head unit so the menu helpers
+    # can select them later. Runtime-only; skipped outside the car.
+    [ -d /mnt/app/root ] || return 0
+    cpv6_logo_src=$CPV6_VOLUME/Toolbox/carplay_alt_screen/startup_logo
+    cpv6_stock_src=$CPV6_VOLUME/Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display
+    cpv6_voice_src=$CPV6_VOLUME/Toolbox/carplay_alt_screen/startup_voice
+    cpv6_logo_dst=/mnt/app/root/carplay-altscreen/startup_logo
+    cpv6_voice_dst=/mnt/app/root/carplay-altscreen/startup_voice
+    mount -uw /mnt/app >/dev/null 2>&1 || true
+    if ! mkdir -p "$cpv6_logo_dst" "$cpv6_voice_dst"; then
+        mount -ur /mnt/app >/dev/null 2>&1 || true
+        return 1
+    fi
+    for cpv6_name in carplay-alt111-mirror-display-audi-neon carplay-alt111-mirror-display-no-logo; do
+        if ! cpv6_copy_if_changed "$cpv6_logo_src/$cpv6_name" "$cpv6_logo_dst/$cpv6_name"; then
+            mount -ur /mnt/app >/dev/null 2>&1 || true
+            return 1
+        fi
+        chmod 755 "$cpv6_logo_dst/$cpv6_name" 2>/dev/null || true
+    done
+    if ! cpv6_copy_if_changed "$cpv6_stock_src" "$cpv6_logo_dst/carplay-alt111-mirror-display-stock"; then
+        mount -ur /mnt/app >/dev/null 2>&1 || true
+        return 1
+    fi
+    chmod 755 "$cpv6_logo_dst/carplay-alt111-mirror-display-stock" 2>/dev/null || true
+    for cpv6_name in off.audio sq5.audio custom.audio; do
+        [ -s "$cpv6_voice_src/$cpv6_name" ] || continue
+        if ! cpv6_copy_if_changed "$cpv6_voice_src/$cpv6_name" "$cpv6_voice_dst/$cpv6_name"; then
+            mount -ur /mnt/app >/dev/null 2>&1 || true
+            return 1
+        fi
+    done
+    sync >/dev/null 2>&1 || true
+    mount -ur /mnt/app >/dev/null 2>&1 || true
+    echo "STARTUP_PAYLOADS=CAR_COPY_PASS"
     return 0
 }
 
@@ -336,7 +392,75 @@ cpv6_verify_recovery_ready() {
     return 0
 }
 
+cpv6_state_value() {
+    cpv6_sv_key=$1
+    cpv6_sv_file=$2
+    [ -f "$cpv6_sv_file" ] || return 1
+    sed -n "s/^${cpv6_sv_key}=//p" "$cpv6_sv_file" | tail -n 1
+}
+
+cpv6_artifact_cksum() {
+    [ -f "$1" ] || { echo missing; return 0; }
+    cksum < "$1" 2>/dev/null | awk '{print $1 ":" $2}'
+}
+
+cpv6_runtime_artifacts() {
+    cat <<'ARTIFACTS'
+jar /mnt/app/eso/hmi/lsd/jars/carplay_hook.jar
+native /mnt/app/root/carplay-altscreen/lib/libcarplay_altscreen.so
+card_reload /mnt/app/root/carplay-altscreen/lib/libmmi_card_reload.so
+mirror /mnt/app/root/mmi-mirror/mmi-mirror-display
+rgi /mnt/app/root/hooks/maneuver_render
+alt_snap_jar /mnt/app/root/carplay-mode/modes/alt/carplay_hook.jar
+alt_snap_rgi /mnt/app/root/carplay-mode/modes/alt/maneuver_render
+mirror_snap_jar /mnt/app/root/carplay-mode/modes/mirror/carplay_hook.jar
+mirror_snap_rgi /mnt/app/root/carplay-mode/modes/mirror/maneuver_render
+logo_audi /mnt/app/root/carplay-altscreen/startup_logo/carplay-alt111-mirror-display-audi-neon
+logo_nologo /mnt/app/root/carplay-altscreen/startup_logo/carplay-alt111-mirror-display-no-logo
+logo_stock /mnt/app/root/carplay-altscreen/startup_logo/carplay-alt111-mirror-display-stock
+voice_off /mnt/app/root/carplay-altscreen/startup_voice/off.audio
+voice_sq5 /mnt/app/root/carplay-altscreen/startup_voice/sq5.audio
+voice_custom /mnt/app/root/carplay-altscreen/startup_voice/custom.audio
+ARTIFACTS
+}
+
+cpv6_fast_path_ok() {
+    [ "${CARPLAY_V6_FORCE_FULL:-0}" = 1 ] && return 1
+    [ -s "$CPV6_VOLUME/V6-PACKAGE-FINGERPRINT.txt" ] || return 1
+    [ -f "$CPV6_STATE/V6-INSTALL-STATE.txt" ] || return 1
+    [ ! -f "$CPV6_STATE/RESTORE_PENDING_REBOOT" ] || return 1
+    cpv6_fp_state=$CPV6_STATE/V6-INSTALL-STATE.txt
+    case "$(cpv6_state_value V6_INSTALL_OK "$cpv6_fp_state")" in
+        YES*) ;;
+        *) return 1 ;;
+    esac
+    [ "$(cpv6_state_value step "$cpv6_fp_state")" = complete ] || return 1
+    [ "$(cpv6_state_value build "$cpv6_fp_state")" = "$CPV6_BUILD_ID" ] || return 1
+    [ "$(cpv6_state_value default_mode "$cpv6_fp_state")" = "$CPV6_DEFAULT_MODE" ] || return 1
+    [ "$(cat "$CPV6_STORE/selected" 2>/dev/null)" = "$CPV6_DEFAULT_MODE" ] || return 1
+    cpv6_fp_package=$(cpv6_artifact_cksum "$CPV6_VOLUME/V6-PACKAGE-FINGERPRINT.txt")
+    [ "$(cpv6_state_value package_fingerprint_cksum "$cpv6_fp_state")" = "$cpv6_fp_package" ] || return 1
+    cpv6_runtime_artifacts | while read cpv6_fa_label cpv6_fa_path; do
+        [ -n "$cpv6_fa_label" ] || continue
+        cpv6_fa_now=$(cpv6_artifact_cksum "$cpv6_fa_path")
+        cpv6_fa_want=$(cpv6_state_value "installed_${cpv6_fa_label}_cksum" "$cpv6_fp_state")
+        [ -n "$cpv6_fa_want" ] && [ "$cpv6_fa_now" != missing ] &&
+            [ "$cpv6_fa_now" = "$cpv6_fa_want" ] || exit 1
+    done || return 1
+    return 0
+}
+
 trap 'cpv6_fail "installation interrupted by a signal"' 1 2 15
+
+if cpv6_fast_path_ok; then
+    v6_say "FAST_PATH=REUSE package unchanged; no production files changed."
+    v6_summary fast_path REUSE
+    v6_summary verification PASS
+    printf 'V6_INSTALL_OK=YES version=6.1 build=%s mode=%s reboot_required=NO\n' \
+        "$CPV6_BUILD_ID" "$CPV6_DEFAULT_MODE" >> "$V6_RESULT_FILE" 2>/dev/null || true
+    v6_result SUCCESS "No changes detected. Existing CarPlay V6 installation was verified and reused; reboot not required."
+    exit 0
+fi
 
 cpv6_mark preflight
 
@@ -397,6 +521,9 @@ cpv6_verify_recovery_ready ||
 
 cpv6_mark startup_logo
 cpv6_step "3/9 Select second-screen startup animation and voice"
+if ! cpv6_install_startup_payloads; then
+    cpv6_fail "could not stage startup-logo/voice payloads on the head unit"
+fi
 if ! v6_run startup_logo /bin/sh "$CPV6_SCRIPTS/carplay_startup_logo_ui.sh" apply; then
     cpv6_fail "could not apply the configured second-screen startup animation"
 fi

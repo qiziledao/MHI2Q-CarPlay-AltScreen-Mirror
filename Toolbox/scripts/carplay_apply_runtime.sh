@@ -17,12 +17,24 @@ for candidate in /net/mmx/fs/sda0 /net/mmx/fs/sda1 /net/mmx/fs/sdb0 /net/mmx/fs/
         break
     fi
 done
-if [ -z "$V6_VOLUME" ]; then
-    echo "RESULT: FAILED - no Toolbox SD card found. Nothing was changed."
+
+# Runtime settings must not depend on the SD card: prefer the scripts installed
+# on the head unit, and use the SD only for install/rollback or as a fallback.
+V6_SCRIPTS=
+for candidate in \
+    /eso/hmi/engdefs/scripts/mqb \
+    /mnt/app/eso/hmi/engdefs/scripts/mqb \
+    "${V6_VOLUME:+$V6_VOLUME/Toolbox/scripts}"; do
+    [ -n "$candidate" ] && [ -s "$candidate/carplay_v6_common.sh" ] || continue
+    V6_SCRIPTS=$candidate
+    break
+done
+if [ -z "$V6_SCRIPTS" ]; then
+    echo "RESULT: FAILED - no CarPlay V6 runtime scripts found (car or SD). Nothing was changed."
     exit 1
 fi
 
-. "$V6_VOLUME/Toolbox/scripts/carplay_v6_common.sh"
+. "$V6_SCRIPTS/carplay_v6_common.sh"
 v6_begin_log hotapply || exit 1
 
 APPLY_PREFIX=${CARPLAY_APPLY_PREFIX:-}
@@ -134,7 +146,10 @@ if [ -n "$CHANGED_INDEX" ]; then
 
     if [ "$rgi_reload" = 1 ]; then
         v6_say "2/2 Reload RGI renderer only"
-        if ! v6_run reload_rgi /bin/sh "$V6_VOLUME/Toolbox/scripts/carplay_rgi_hot_reload.sh"; then
+        RGI_HOT_RELOAD=$V6_SCRIPTS/carplay_rgi_hot_reload.sh
+        [ -s "$RGI_HOT_RELOAD" ] ||
+            RGI_HOT_RELOAD=${V6_VOLUME:+$V6_VOLUME/Toolbox/scripts/carplay_rgi_hot_reload.sh}
+        if ! v6_run reload_rgi /bin/sh "$RGI_HOT_RELOAD"; then
             V6_REBOOT_OVERRIDE=NO
             v6_result FAILED "RGI settings were saved, but the RGI renderer could not be reloaded. The second screen was not stopped."
             exit 1

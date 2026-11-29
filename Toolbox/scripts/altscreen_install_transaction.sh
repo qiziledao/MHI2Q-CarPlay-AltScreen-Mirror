@@ -49,6 +49,7 @@ CONTROLLER="$VOLUME/Toolbox/scripts/altscreen_chain_test.sh"
 PRELOAD_AWK="$VOLUME/Toolbox/scripts/altscreen_preload.awk"
 JAR_SOURCE="$VOLUME/Toolbox/carplay_alt_screen/hmi/carplay_hook-basevideo3.jar"
 UNIVERSAL_SOURCE="$VOLUME/Toolbox/carplay_alt_screen/universal/libcarplay_altscreen.so"
+CARD_RELOAD_SOURCE="$VOLUME/Toolbox/carplay_alt_screen/universal/libmmi_card_reload.so"
 
 RUNTIME="$(p /mnt/app/root/carplay-altscreen)"
 RUNTIME_STAGE="$(p /mnt/app/root/.carplay-altscreen.new)"
@@ -62,6 +63,8 @@ PF="$(p /mnt/system/etc/pf.conf)"
 PF_DIR="$(p /mnt/system/etc)"
 UNIVERSAL_REL="/mnt/app/root/carplay-altscreen/lib/libcarplay_altscreen.so"
 UNIVERSAL_DST="$(p "$UNIVERSAL_REL")"
+CARD_RELOAD_REL="/mnt/app/root/carplay-altscreen/lib/libmmi_card_reload.so"
+CARD_RELOAD_DST="$(p "$CARD_RELOAD_REL")"
 CHAIN_LOCK="$STATE/.chain_test.lock"
 # V4.0 in-car redundant stock-backup copy (best-effort). Mirrors the completed
 # SD backup into the car eMMC so RESTORE survives a lost/damaged SD backup.
@@ -619,7 +622,7 @@ static_rule_open(){
   ' "$1"
 }
 verify_installed(){
-  [ -s "$JAR_SOURCE" ] && [ -s "$UNIVERSAL_SOURCE" ] ||
+  [ -s "$JAR_SOURCE" ] && [ -s "$UNIVERSAL_SOURCE" ] && [ -s "$CARD_RELOAD_SOURCE" ] ||
     { log "INSTALL_VERIFY=FAIL reason=PACKAGE_ARTIFACT_MISSING"; return 1; }
   same "$JAR_SOURCE" "$JAR" ||
     { log "INSTALL_VERIFY=FAIL reason=HMI_JAR_MISMATCH"; return 1; }
@@ -632,6 +635,10 @@ verify_installed(){
     { log "INSTALL_VERIFY=FAIL reason=RGI_PRELOAD_MISSING"; return 1; }
   same "$UNIVERSAL_SOURCE" "$UNIVERSAL_DST" ||
     { log "INSTALL_VERIFY=FAIL reason=UNIVERSAL_HOOK_MISMATCH"; return 1; }
+  same "$CARD_RELOAD_SOURCE" "$CARD_RELOAD_DST" ||
+    { log "INSTALL_VERIFY=FAIL reason=CARD_RELOAD_HOOK_MISMATCH"; return 1; }
+  awk -v query="$CARD_RELOAD_REL" -f "$PRELOAD_AWK" "$SI" >/dev/null 2>&1 ||
+    { log "INSTALL_VERIFY=FAIL reason=CARD_RELOAD_PRELOAD_MISSING"; return 1; }
   same "$VOLUME/Toolbox/carplay_alt_screen/rgi_meta/libcarplay_rgi_meta.so" "$RUNTIME/lib/libcarplay_rgi_meta.so" ||
     { log "INSTALL_VERIFY=FAIL reason=RGI_METADATA_MISMATCH"; return 1; }
   for rgi_file in maneuver_render flag_atlas.rgba BUILD_INFO.txt SHA256SUMS; do

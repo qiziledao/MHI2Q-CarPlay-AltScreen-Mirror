@@ -41,6 +41,16 @@ if [ -f "$ROOT_DIR/config.local" ]; then
     . "$ROOT_DIR/config.local" || fail "Could not load $ROOT_DIR/config.local"
 fi
 
+# Wheel zoom mapping. steps = accumulate wheel steps (RC4-RC7 default);
+# absolute = map the OEM magnification axis onto the local scale.
+ZOOM_MAP=${MMI_MIRROR_ZOOM_MAP:-absolute}
+case "$ZOOM_MAP" in absolute|steps) ;; *) ZOOM_MAP=steps ;; esac
+ZOOM_STEP=${MMI_MIRROR_ZOOM_STEP:-0.04}
+ZOOM_DEFAULT=${MMI_MIRROR_ZOOM_DEFAULT:-0.65}
+ZOOM_MIN=${MMI_MIRROR_ZOOM_MIN:-0.10}
+ZOOM_MAX=${MMI_MIRROR_ZOOM_MAX:-1.50}
+ZOOM_MAG_MAX=${MMI_MIRROR_ZOOM_MAG_MAX:-2500}
+
 export IPL_CONFIG_DIR="${IPL_CONFIG_DIR:-/etc/eso/production}"
 export LD_LIBRARY_PATH="/mnt/app/eso/lib:/eso/lib:/mnt/app/root/lib-target:/mnt/app/usr/lib:/mnt/app/armle/lib:/mnt/app/armle/lib/dll:/mnt/app/armle/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
@@ -134,6 +144,12 @@ if [ -x "$ZOOM_WATCHER" ]; then
     MMI_MIRROR_ZOOM_RESTART="$ZOOM_RESTART" \
     MMI_MIRROR_ZOOM_STOP="$ZOOM_STOP" \
     MMI_MIRROR_ZOOM_LOG="$ZOOM_LOG" \
+    MMI_MIRROR_ZOOM_STEP="$ZOOM_STEP" \
+    MMI_MIRROR_ZOOM_DEFAULT="$ZOOM_DEFAULT" \
+    MMI_MIRROR_ZOOM_MIN="$ZOOM_MIN" \
+    MMI_MIRROR_ZOOM_MAX="$ZOOM_MAX" \
+    MMI_MIRROR_ZOOM_MAP="$ZOOM_MAP" \
+    MMI_MIRROR_ZOOM_MAG_MAX="$ZOOM_MAG_MAX" \
         /bin/sh "$ZOOM_WATCHER" >/dev/null 2>&1 &
     WATCHER_PID=$!
 fi
@@ -163,7 +179,7 @@ while :; do
         echo "===== $(date) MMI MIRROR V2.2 / JAVA80 FINAL ====="
         echo "capture=1024x480 format=BGRA fps=$MMI_CAPTURE_FPS recover_ms=$MMI_CAPTURE_RECOVER_MS"
         echo "displayable=3 output=1440x455 native_context_routing=removed image_zoom=$ZOOM_FACTOR live_zoom=$LIVE_ZOOM"
-        echo "zoom_control=/tmp/mmi-mirror-wheel-zoom.log zoom_log=$ZOOM_LOG"
+        echo "zoom_control=/tmp/mmi-mirror-wheel-zoom.log zoom_log=$ZOOM_LOG zoom_map=$ZOOM_MAP"
         if [ "$LIVE_ZOOM" = 1 ]; then
             echo "zoom_apply=live_glviewport_hook lib=$LIVE_ZOOM_LIB"
         else

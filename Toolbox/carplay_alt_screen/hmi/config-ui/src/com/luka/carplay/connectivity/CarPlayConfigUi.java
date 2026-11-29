@@ -12,8 +12,14 @@ import de.audi.atip.base.IFrameworkAccess;
 import de.audi.atip.hmi.IDrawerContextConnectivity;
 import de.audi.atip.hmi.model.ChoiceModel;
 import de.audi.atip.hmi.model.HMIModel;
+import de.audi.atip.hmi.model.ListCell;
 import de.audi.atip.hmi.model.RangeModel;
 import de.audi.atip.hmi.model.RangeListener;
+import de.audi.atip.hmi.model.VirtualButtonModel;
+import de.audi.atip.hmi.model.list.BaseListModel;
+import de.audi.atip.hmi.model.list.EvoListRow;
+import de.audi.atip.hmi.modelaccess.HMIModelGUI;
+import de.audi.atip.hmi.event.ModelUpdateEvent;
 import de.audi.atip.hmi.model.listener.DefaultChoiceListener;
 import de.audi.atip.hmi.view.HMIView;
 import de.audi.atip.hmi.view.IDrawerController;
@@ -23,6 +29,7 @@ import de.audi.tghu.connectivity.hmi.evohigh.ConnectivityScreenFactory;
 import de.audi.tghu.connectivity.hmi.evohigh.FontFactory;
 import de.esolutions.hmi.widgets.audi.base.AbstractScreenWidget;
 import de.esolutions.hmi.widgets.audi.base.AbstractWidget;
+import de.esolutions.hmi.widgets.audi.base.InitializationContext;
 import de.esolutions.hmi.widgets.audi.base.widgets.AbstractWidgetController;
 import de.esolutions.hmi.widgets.audi.evo.PropertyObject;
 import de.esolutions.hmi.widgets.audi.evo.high.widgets.AbstractRendererHigh;
@@ -31,9 +38,14 @@ import de.esolutions.hmi.widgets.audi.evo.widgets.DrawerController;
 import de.esolutions.hmi.widgets.audi.evo.widgets.LabelController;
 import de.esolutions.hmi.widgets.audi.evo.widgets.menu.InfolineController;
 import de.esolutions.hmi.widgets.audi.evo.widgets.menu.InfolineTimerController;
+import de.esolutions.hmi.widgets.audi.evo.widgets.menu.ListController;
 import de.esolutions.hmi.widgets.audi.evo.widgets.menu.MenuController;
 import de.esolutions.hmi.widgets.audi.evo.widgets.menu.MenuItemController;
+import de.esolutions.hmi.widgets.audi.evo.widgets.menu.MenuItemIndex;
+import de.esolutions.hmi.widgets.audi.evo.widgets.menu.MenuViewport;
 import de.esolutions.hmi.widgets.audi.evo.widgets.menu.MultiLineMenuItemController;
+import de.esolutions.hmi.widgets.audi.evo.widgets.menu.list.IListWidgetDataAccess;
+import de.esolutions.hmi.widgets.audi.evo.widgets.menu.list.ListItemFactory;
 import de.esolutions.hmi.widgets.audi.base.StringUtility;
 import java.io.BufferedReader;
 import java.io.File;
@@ -66,6 +78,9 @@ public final class CarPlayConfigUi {
         "/eso/hmi/engdefs/scripts/mqb/carplay_mode.sh";
 
     private static final int DRAWER_CM_OPT = 2500001;
+    private static final int SCREEN_CM_MAIN = 2500005;
+    private static final int CM_LIST_MODEL_ID = 2500193;
+    private static final long CARPLAY_LIST_ROW_ID = 0x4C565601L;
     private static final int SCREEN_ABOUT_CARPLAY = 2500140;
     private static final int EVENT_ABOUT_CARPLAY = 2500228;
     private static final int EVENT_WLAN_SETTINGS = 2500073;
@@ -350,12 +365,23 @@ public final class CarPlayConfigUi {
     public static Screen patchScreen(
             Screen screen, IFrameworkAccess fw, int id, int terminal) {
         framework = fw;
+        if (id == SCREEN_CM_MAIN && screen instanceof AbstractScreenWidget) {
+            try {
+                mark("factoryPatch:screen:2500005");
+                patchMainList((AbstractScreenWidget) screen, terminal);
+                mark("factoryPatch:cmMain:done");
+            } catch (Throwable t) {
+                mark("factoryPatch:cmMain:failed=" + t);
+                log("CM main list patch failed: " + t);
+            }
+        }
         if (id == SCREEN_ABOUT_CARPLAY && screen instanceof AbstractScreenWidget) {
             try {
                 mark("factoryPatch:screen:2500140");
                 Factory helper = new Factory(fw);
                 reload();
                 helper.buildSettingsScreen(screen, terminal);
+                maybeRunTouchpadPoc();
                 mark("factoryPatch:screen:built");
             } catch (Throwable t) {
                 mark("factoryPatch:screen:failed=" + t);
@@ -763,6 +789,8 @@ public final class CarPlayConfigUi {
             }
             VALUES[index] = value;
             setStatus(status);
+            mark("rotary:apply index=" + index + " value=" + value
+                + " status=" + (status - TEXT_BASE));
             log("rotary setting index=" + index + " value=" + value
                 + " status=" + (status - TEXT_BASE));
         }
@@ -931,6 +959,7 @@ public final class CarPlayConfigUi {
         if (value == model.getValue()) return;
         model.setValue(value);
         VALUES[index] = value;
+        mark("range:index=" + index + " value=" + value);
         applyRotarySoon(index, value);
     }
 
@@ -946,6 +975,7 @@ public final class CarPlayConfigUi {
             model.setValue(initial);
             attachRangeListener(index, model);
             rangeModels[index] = model;
+            mark("rangeModel:init index=" + index + " value=" + initial);
             return model;
         }
         final ChoiceModel model = new ChoiceModel(MODELS[index]);
@@ -964,12 +994,235 @@ public final class CarPlayConfigUi {
         return model;
     }
 
+    private static void maybeRunTouchpadPoc() {
+        /*
+         * PoC: inject one touchpad swipe into the stock virtual-button model
+         * that the CarPlay terminal mode listens on (3200037/3200038). This
+         * verifies whether the terminal-mode touch path accepts synthetic
+         * touchpad events; it does not change the MMI input routing.
+         */
+        try {
+            for (int modelId = 3200037; modelId <= 3200038; modelId++) {
+                HMIModel model = framework == null ? null
+                    : framework.getHMIService().getModel(modelId);
+                if (!(model instanceof VirtualButtonModel)) {
+                    mark("poc:notModel " + modelId);
+                    continue;
+                }
+                VirtualButtonModel vb = (VirtualButtonModel) model;
+                int y = 270;
+                vb.touchPadPressed(1200, y, 0);
+                vb.touchPadPositionMoved(1200, y, 800, y, 0);
+                vb.touchPadPositionMoved(1200, y, 200, y, 0);
+                vb.touchPadReleased(200, y, 0);
+                mark("poc:swipe " + modelId);
+            }
+        } catch (Throwable t) {
+            mark("poc:failed=" + t);
+        }
+    }
+
     private static int[] createComboBitmaps() {
         int[] b = new int[44];
         for (int i = 0; i < 42; i++) b[i] = 127;
         b[42] = 129;
         b[43] = 332;
         return b;
+    }
+
+    static final class CarplayListDataAccess implements IListWidgetDataAccess {
+        private final IListWidgetDataAccess delegate;
+        private final IFrameworkAccess framework;
+        private final int terminal;
+        private final EvoListRow carplayRow;
+
+        CarplayListDataAccess(IListWidgetDataAccess delegate,
+                              IFrameworkAccess framework, int terminal) {
+            this.delegate = delegate;
+            this.framework = framework;
+            this.terminal = terminal;
+            this.carplayRow = new EvoListRow(CARPLAY_LIST_ROW_ID, 5);
+            this.carplayRow.setInteger(0, 0);
+            this.carplayRow.setInteger(1, 1);
+            this.carplayRow.setText(2, "CarPlay 设置");
+            this.carplayRow.setInteger(4, 0);
+        }
+
+        private int extraIndex() {
+            return delegate.getLength();
+        }
+
+        public void setModel(HMIModelGUI model) { delegate.setModel(model); }
+        public void setListWidgetIndex(int index) { delegate.setListWidgetIndex(index); }
+        public void setListWidgetVisible(boolean visible) { delegate.setListWidgetVisible(visible); }
+        public void connect(InitializationContext context) { delegate.connect(context); }
+        public void disconnect() { delegate.disconnect(); }
+        public int getLength() { return delegate.getLength() + 1; }
+
+        public Object getRow(int index) {
+            if (index == extraIndex()) return carplayRow;
+            return delegate.getRow(index);
+        }
+
+        public Object getCell(Object row, int column) {
+            if (row == carplayRow) return carplayRow.getCell(column);
+            return delegate.getCell(row, column);
+        }
+
+        public long getRowId(Object row) {
+            if (row == carplayRow) return CARPLAY_LIST_ROW_ID;
+            return delegate.getRowId(row);
+        }
+
+        public int getItemIndexForUniqueID(long id) {
+            if (id == CARPLAY_LIST_ROW_ID) return extraIndex();
+            return delegate.getItemIndexForUniqueID(id);
+        }
+
+        public Long getUniqueIDForItemIndex(int index) {
+            if (index == extraIndex()) return new Long(CARPLAY_LIST_ROW_ID);
+            return delegate.getUniqueIDForItemIndex(index);
+        }
+
+        public int getSelectedIndex() { return delegate.getSelectedIndex(); }
+
+        public void itemSelected(long id, int index) {
+            if (id == CARPLAY_LIST_ROW_ID) {
+                fire();
+                return;
+            }
+            delegate.itemSelected(id, index);
+        }
+
+        public void itemReleased(long id, int index) {
+            if (id == CARPLAY_LIST_ROW_ID) return;
+            delegate.itemReleased(id, index);
+        }
+
+        public void viewportChanged(MenuViewport viewport) { delegate.viewportChanged(viewport); }
+        public void rendered(MenuItemIndex first, MenuItemIndex last) { delegate.rendered(first, last); }
+        public void processModelUpdateEvent(ModelUpdateEvent event) {
+            delegate.processModelUpdateEvent(event);
+        }
+
+        private void fire() {
+            try {
+                if (framework != null) {
+                    framework.getHMIService().fireSMEvent(terminal, EVENT_ABOUT_CARPLAY);
+                    mark("cmMain:fire");
+                }
+            } catch (Throwable t) {
+                mark("cmMain:fireFailed=" + t);
+            }
+        }
+    }
+
+    static final class CarplayListFactory implements ListItemFactory {
+        private final ListItemFactory delegate;
+        private final IListWidgetDataAccess access;
+        private final int terminal;
+
+        CarplayListFactory(ListItemFactory delegate, IListWidgetDataAccess access,
+                           int terminal) {
+            this.delegate = delegate;
+            this.access = access;
+            this.terminal = terminal;
+        }
+
+        public AbstractWidgetController createListItem(int index, ListCell[] cells) {
+            try {
+                Object row = access.getRow(index);
+                if (row != null && access.getRowId(row) == CARPLAY_LIST_ROW_ID) {
+                    return carplayListRow(terminal);
+                }
+            } catch (Throwable t) {
+                mark("cmMain:factoryRowFailed=" + t);
+            }
+            return delegate.createListItem(index, cells);
+        }
+
+        public AbstractWidgetController createListItemNoData() {
+            return delegate.createListItemNoData();
+        }
+    }
+
+    private static MenuItemController carplayListRow(int terminal) {
+        MenuItemController item = new MenuItemController();
+        CompositeRendererHigh renderer = new CompositeRendererHigh(item);
+        item.setRenderer(renderer);
+        item.setBitmaps(SUBMENU_BITMAPS);
+        renderer.setFonts(FontFactory.getFonts(3, terminal, framework));
+        item.setEvent(EVENT_ABOUT_CARPLAY);
+        item.setLabelId(TEXT_BASE);
+        item.setGlassplateInsetsBottom(6);
+        item.setGlassplateInsetsTop(7);
+        item.setInternalID(INTERNAL_ID_OPT_CARPLAY);
+        item.setType(MenuItemController.TYPE_SUBMENU);
+        item.setKeyHandler(3);
+        item.setWidgetID(1);
+        return item;
+    }
+
+    private static ListController findListController(AbstractWidgetController widget) {
+        if (widget == null) return null;
+        if (widget instanceof ListController
+                && ((ListController) widget).getModelID() == CM_LIST_MODEL_ID) {
+            return (ListController) widget;
+        }
+        for (int i = 0; i < widget.getChildrenSize(); i++) {
+            AbstractWidget child = widget.getChild(i);
+            if (child instanceof AbstractWidgetController) {
+                ListController found =
+                    findListController((AbstractWidgetController) child);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static void patchMainList(AbstractScreenWidget screen, int terminal) {
+        Object main = screen.getMainArea();
+        ListController list = null;
+        if (main instanceof AbstractWidgetController) {
+            list = findListController((AbstractWidgetController) main);
+        }
+        if (list == null) {
+            for (int i = 0; i < screen.getChildrenSize(); i++) {
+                AbstractWidget child = screen.getChild(i);
+                if (child instanceof AbstractWidgetController) {
+                    list = findListController((AbstractWidgetController) child);
+                    if (list != null) break;
+                }
+            }
+        }
+        if (list == null) {
+            mark("cmMain:listNotFound");
+            return;
+        }
+        IListWidgetDataAccess access = null;
+        try {
+            access = list.getDataAccess();
+        } catch (Throwable t) {
+            mark("cmMain:dataAccessFailed=" + t);
+        }
+        if (access == null) {
+            mark("cmMain:noDataAccess");
+            return;
+        }
+        if (!(access instanceof CarplayListDataAccess)) {
+            access = new CarplayListDataAccess(access, framework, terminal);
+            list.setDataAccess(access);
+            mark("cmMain:dataAccessWrapped");
+        }
+        try {
+            ListItemFactory factory = list.getItemFactory();
+            if (factory != null && !(factory instanceof CarplayListFactory)) {
+                list.setItemFactory(new CarplayListFactory(factory, access, terminal));
+                mark("cmMain:factoryWrapped");
+            }
+        } catch (Throwable t) {
+            mark("cmMain:factoryFailed=" + t);
+        }
     }
 
     static final class Bank extends ConnectivityModelBank {
@@ -1303,6 +1556,13 @@ public final class CarPlayConfigUi {
             item.setBitmaps(COMBO_BITMAPS);
             renderer.setFonts(FontFactory.getFonts(3, terminal, getFramework()));
             item.setModelID(MODELS[index]);
+            try {
+                HMIModel rangeModel =
+                    getFramework().getHMIService().getModel(MODELS[index]);
+                if (rangeModel instanceof RangeModel) item.setModel(rangeModel);
+            } catch (Throwable t) {
+                mark("rotary:modelAttachFailed=" + t);
+            }
             item.setLabelId(label);
             item.setInfolineTextIdEnabled(hint);
             item.setHasInfolineDisclaimer(false);

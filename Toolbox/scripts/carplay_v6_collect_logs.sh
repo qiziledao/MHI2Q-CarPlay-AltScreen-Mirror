@@ -60,8 +60,16 @@ v6_say "3/4 Component logs"
 for f in \
     "$V6_VOLUME/Log/install_final.txt" \
     /tmp/carplay-v6-hotapply.log \
+    /tmp/mmi-card-reload.log \
     /tmp/altscreen_stream_supervisor.log \
     /tmp/altscreen_autostart.log \
+    /tmp/altscreen_hook.log \
+    /tmp/altscreen_mirror.log \
+    /tmp/altscreen_private111.log \
+    /tmp/carplay_java.log \
+    /tmp/carplay_java.log.1 \
+    /tmp/carplay_hook.log \
+    /tmp/carplay_hook.log.1 \
     /tmp/mmi-mirror-display.log \
     /tmp/mmi-mirror-display.log.1 \
     /tmp/mmi-mirror-zoom.log \
@@ -75,6 +83,9 @@ for f in \
     /tmp/mmi-mirror-hmi.state \
     /tmp/mmi-mirror-active \
     /tmp/mmi-mirror-basevideo.ready \
+    /mnt/app/root/carplay-mode/selected \
+    /mnt/app/root/carplay-mode/HOT_MODE_ENABLED \
+    /tmp/.carplay_mode.pending \
     /tmp/carplay-hot-alt-start.log \
     /tmp/carplay-hot-alt-stop.log \
     /tmp/carplay-hot-mirror-start.log \

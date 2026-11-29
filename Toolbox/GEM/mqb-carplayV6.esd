@@ -1,6 +1,6 @@
 ###########################################################################################
 #
-# CarPlay V6.1.1 Mirror Zoom RC6 - minimal Green Menu
+# CarPlay V6.1.1 Mirror Zoom RC7 - minimal Green Menu
 #
 # Main -> MQBCoding -> Customization -> CarPlay V6
 #
@@ -10,7 +10,7 @@ screen "CarPlay V6" Customization
 
 keyValue
     value    String sys 0x00000000 0
-    label    "V6.1.1 Mirror Zoom RC6 - install, uninstall and restore"
+    label    "V6.1.1 Mirror Zoom RC7 - install, uninstall and restore"
     poll     0
 
 keyValue
@@ -55,3 +55,7 @@ script
 script
    value    sys 1 0x0100 "/eso/hmi/engdefs/scripts/mqb/carplay_v6_uninstall.sh"
    label    "UNINSTALL / RESTORE FACTORY - press twice (safe rollback)"
+
+script
+   value    sys 1 0x0100 "/eso/hmi/engdefs/scripts/mqb/carplay_v6_collect_logs.sh"
+   label    "COLLECT LOGS - copy CarPlay diagnostics to the SD card"

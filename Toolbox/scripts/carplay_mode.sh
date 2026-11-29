@@ -228,6 +228,9 @@ cpv6_stop_all() {
     if [ -n "$CPV6_VOLUME" ] && [ -f "$CPV6_VOLUME/Toolbox/scripts/stop_mmi_mirror_toolbox.sh" ]; then
         /bin/sh "$CPV6_VOLUME/Toolbox/scripts/stop_mmi_mirror_toolbox.sh" >/dev/null 2>&1 || true
     fi
+    if [ "$CPV6_TESTING" != 1 ] && command -v slay >/dev/null 2>&1; then
+        slay -f -v mmi-mirror-display >/dev/null 2>&1 || true
+    fi
     rm -f "$CPV6_ROOT/tmp/mmi-altscreen-active" \
           "$CPV6_ROOT/tmp/mmi-altscreen-basevideo.ready" \
           "$CPV6_ROOT/tmp/mmi-mirror-active" \
@@ -294,7 +297,15 @@ case "$CPV6_ACTION" in
     apply)
         CPV6_MODE=${2:-}
         case "$CPV6_MODE" in alt|mirror) ;; *) cpv6_usage >&2; exit 2 ;; esac
-        CPV6_HOT_MODE=$CPV6_VOLUME/Toolbox/scripts/carplay_hot_mode.sh
+        CPV6_HOT_MODE=
+        for cpv6_hot_candidate in \
+            /eso/hmi/engdefs/scripts/mqb/carplay_hot_mode.sh \
+            /mnt/app/eso/hmi/engdefs/scripts/mqb/carplay_hot_mode.sh \
+            "$CPV6_VOLUME/Toolbox/scripts/carplay_hot_mode.sh"; do
+            [ -n "$cpv6_hot_candidate" ] && [ -s "$cpv6_hot_candidate" ] || continue
+            CPV6_HOT_MODE=$cpv6_hot_candidate
+            break
+        done
         if [ "${CARPLAY_MODE_FORCE_FULL:-0}" != 1 ] &&
            [ -s "$CPV6_HOT_MODE" ] && [ -f "$CPV6_STORE/HOT_MODE_ENABLED" ]; then
             exec env \

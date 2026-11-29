@@ -19,17 +19,18 @@ extern int fclose(void *stream);
 extern double atof(const char *s);
 
 #define RTLD_LAZY 1
-#define ZOOM_MIN 0.40f
+#define ZOOM_MIN 0.10f
 #define ZOOM_MAX 1.50f
+#define ZOOM_DEFAULT 0.65f
 
 static gl_viewport_fn real_glViewport = 0;
 
 static float read_zoom(void) {
     void *fp = fopen("/tmp/mmi-mirror-zoom.state", "r");
-    if (!fp) return 1.0f;
+    if (!fp) return ZOOM_DEFAULT;
 
     char line[64];
-    float z = 1.0f;
+    float z = ZOOM_DEFAULT;
     while (fgets(line, sizeof(line), fp)) {
         if (line[0] == 's' && line[1] == 'c' && line[2] == 'a' &&
             line[3] == 'l' && line[4] == 'e' && line[5] == '=') {

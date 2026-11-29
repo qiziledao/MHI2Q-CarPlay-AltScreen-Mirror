@@ -49,7 +49,7 @@ Toolbox/apps/mmi-mirror/
   carplay_hook-unified.jar
   maneuver_render-rgi98
   V2.2-SHA256SUMS
-  config.local.example
+  config.local
   scripts/
     start_mmi_mirror.sh
     mmi_mirror_zoom_watch.sh
@@ -71,15 +71,18 @@ Local zoom:
   state: /tmp/mmi-mirror-zoom.state (removed on launcher exit or CarPlay session end)
   state log: /tmp/mmi-mirror-zoom.log
   apply: every frame, no renderer restart
-  range: 0.40-1.50 (RC6 lowers the minimum from 0.65)
+  range: 0.25-1.50 (RC7 lowers the minimum from 0.40)
+  map: absolute (default) or steps; absolute anchors the first wheel event at
+       1.000 and maps OEM magnification 2500 to the minimum (config.local
+       MMI_MIRROR_ZOOM_MAP=steps restores the old step mode)
   fallback: RC4 debounced renderer restart only if the hook is missing
   steps: WHEEL_ZOOM_INPUT steps= field (fallback 1)
   log bound: MMI_MIRROR_LOG_HARD_MAX_BYTES (default 524288)
   verbose: off by default (MMI_MIRROR_VERBOSE=1)
 
 carplay_hook-unified.jar
-Size:   216262 bytes
-SHA256: A2EE476A8AC8323EB3F324F255EF5A54738771CDA2C3FAA7C41446043BF64435
+Size:   221288 bytes
+SHA256: E43F565538DE69972BFC564795C6D75ECB485D40A32990EAFF0908EAA99D63B7
 V6 patch: MMI native config menu with automatic runtime apply, RGI pack controls
          and second-screen startup-logo controls
          (V6_CONFIG_UI_V5_AUDI_NEON)

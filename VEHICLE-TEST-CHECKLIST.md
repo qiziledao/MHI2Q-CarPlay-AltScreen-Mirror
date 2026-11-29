@@ -81,8 +81,9 @@ RESULT: SUCCESS
 
 1. 打开菜单，确认“第二屏分辨率”显示 `1840x581（当前配置）`，
    “第二屏帧率”显示 `55 FPS（当前配置）`，没有被回退成 1440x455 / 30。
-2. 在“连接管理器”选择抽屉第一行应能看到 V6 设置入口，与连接条目同级；
-   进入后仍可打开“关于 Apple CarPlay”。
+2. 在“连接管理器”主列表最后应能看到 V6 设置入口（原有连接条目之后），
+   与连接条目同级；选中并按确认键应直接打开 V6 设置页，不需要右键选项。
+   若没有出现，检查 `/tmp/carplay-v6-menu.state` 中的 `cmMain:` 标记。
 3. 选中“RGI 黑底不透明度”，用中控旋钮旋转，确认数值以 5% 步进变化；
    停止旋转约 0.5 秒后自动应用，第二屏不重启。
 4. 选中“白天底板透明度 / 黑夜底板透明度”，旋转到 40–60%，确认自定义
@@ -90,6 +91,19 @@ RESULT: SUCCESS
 5. 选中四种“卡片缩放（%）”，分别旋转到约 80% 和 120%，确认对应布局的
    卡片缩放；停止旋转后自动应用。格式 1 包的外观仍由包内图片决定。
 6. 日志应包含 `rotary setting index=...`，且不应出现 `reboot_required=YES`。
+7. 若旋钮无效，检查 `/tmp/carplay-v6-menu.state`：应出现
+   `rangeModel:init index=...` 和 `range:index=... value=...`；只有 init
+   没有 `range:` 说明旋钮事件没有到达该项，请把该文件带回。
+
+### 第三步补充 2：触摸板 PoC
+
+1. 连接 CarPlay，停在主屏 CarPlay 图标页。
+2. 打开 V6 设置页；PoC 会自动向 stock 虚拟按键模型注入一次触摸板滑动。
+3. 返回 CarPlay，确认图标页是否翻页；`/tmp/carplay-v6-menu.state` 应有
+   `poc:swipe 3200037`（或 `3200038`）。
+4. 若无反应，把该文件带回；说明 stock 终端模式没有接收注入，下一步需要
+   改走真实触摸板事件的转发。
+5. PoC 每次打开设置页都会注入一次，仅实验用途。
 
 ## 第四步：FPS 设置不重启第二屏
 
@@ -134,7 +148,8 @@ CarPlay 第二屏画面不停止，也不需要完整重启车机。
 ## 第七步：卡片、分辨率和物理尺寸
 
 修改手机转向卡片显示/隐藏或位置时，应直接在当前 CarPlay 会话内生效，不重连
-CarPlay，也不重启第二屏。日志应包含：
+CarPlay，也不重启第二屏。RC7 去掉了原生卡片配置缓存，正常应在 1–2 秒内切换。
+日志应包含：
 
 ```text
 second_screen_restarted=NO
@@ -142,6 +157,10 @@ carplay_reconnect_required=NO
 PHASE=PHONE_CARD_LAYOUT_TARGET
 PHASE=PHONE_CARD_UI_REFRESH
 ```
+
+以上 PHONE_CARD 日志在 `/tmp/altscreen_hook.log`。若卡片仍不变，收集该文件；
+再检查 `state/card.conf` 与 `state/card.enabled` / `cluster-card-layout.txt`
+是否已更新。
 
 修改分辨率或物理尺寸后，原生菜单应提示重新连接 CarPlay。拔出并重新连接 iPhone
 一次即可，不需要完整重启车机。
@@ -188,7 +207,7 @@ CarPlay 直显 -> MMI Mirror -> CarPlay 直显
 3. 确认 MMI Mirror 内的 CarPlay 地图缩放方向和步数正确；一次回调里带
    `steps=2..16` 时，镜像画面应与地图缩放同一量。
 4. 快速连续滚动并反向滚动，确认不会过冲、卡死或在一次操作后继续漂移；
-   向下滚动应能缩到约 0.40，之后不再继续缩小。
+   向下滚动应能缩到约 0.25，之后不再继续缩小。
 5. 断开并重新连接 CarPlay，确认上一次会话的滚轮输入不会在下一会话重放。
 6. 滚动过程中镜像画面应实时缩放；滚轮停止后渲染器不应因为缩放重启。
    若看到重启，检查 `/tmp/mmi-mirror-display.log` 是否有
@@ -199,6 +218,12 @@ CarPlay 直显 -> MMI Mirror -> CarPlay 直显
 8. 需要详细诊断时设置 `MMI_MIRROR_VERBOSE=1`；默认不写 `--verbose`，日志
    超过 `MMI_MIRROR_LOG_HARD_MAX_BYTES`（默认 512 KiB）时渲染器会重启一次
    完成轮转。
+9. 绝对映射已默认开启。若要对比，把 `Toolbox/apps/mmi-mirror/config.local`
+   的 `MMI_MIRROR_ZOOM_MAP` 改为 `steps` 并重新进入 MMI Mirror，确认回到固定
+   步进；再改回 `absolute`。absolute 下第一次滚轮以当前倍率为 1.000 锚点；
+   向缩小方向滚到 OEM 端点（2500）应到达 `MMI_MIRROR_ZOOM_MIN`（默认 0.25），
+   反向滚回应回到 1.000。若起点已经是最缩小端点，OEM 不再发事件，画面不会
+   继续缩；这是绝对映射的预期边界。
 
 日志应包含：
 

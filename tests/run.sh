@@ -195,13 +195,14 @@ else
     bad "shell syntax error"
 fi
 
-begin_case "Green Menu exposes only install and uninstall"
+begin_case "Green Menu exposes install, uninstall and collect logs"
 gem_menu="$PACKAGE/Toolbox/GEM/mqb-carplayV6.esd"
 alt_wrapper="$PACKAGE/Toolbox/scripts/carplay_v6_install_alt.sh"
 mirror_wrapper="$PACKAGE/Toolbox/scripts/carplay_v6_install_mirror.sh"
-if [ "$(grep -c '^script' "$gem_menu")" = 2 ] &&
+if [ "$(grep -c '^script' "$gem_menu")" = 3 ] &&
    assert_contains "$gem_menu" "INSTALL / UPDATE" &&
    assert_contains "$gem_menu" "UNINSTALL / RESTORE FACTORY" &&
+   assert_contains "$gem_menu" "COLLECT LOGS" &&
    assert_not_contains "$gem_menu" "CarPlay Settings" &&
    assert_not_contains "$gem_menu" "TEST PREFLIGHT" &&
    [ ! -e "$PACKAGE/Toolbox/GEM/mqb-carplaycfg.esd" ] &&
@@ -212,7 +213,7 @@ if [ "$(grep -c '^script' "$gem_menu")" = 2 ] &&
    assert_not_contains "$mirror_wrapper" '${0%/*}/carplay_v6_install.sh'; then
     ok
 else
-    bad "green menu is not reduced to two entries or still executes the on-device installer"
+    bad "green menu entries are not install, uninstall and collect logs"
 fi
 
 begin_case "Software-update metainfo preserves the vehicle-tested layout"
@@ -539,7 +540,7 @@ if [ "$mirror_rc" -eq 0 ] && [ "$alt_rc" -eq 0 ] &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "V6 INSTALL SUCCESS" &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "V6_INSTALL_OK=YES version=6.1" &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "build=\$CPV6_BUILD_ID" &&
-   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "6.1.1-mirror-zoom-rc6" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "6.1.1-mirror-zoom-rc7" &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "V6_INSTALL_OK=PENDING" &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "cpv6_mark_success" &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "FINALIZE_SIGNAL_POLICY=IGNORE_CANCEL_AND_TIMEOUT" &&
@@ -625,6 +626,7 @@ if [ "$zoom_ok" = 1 ] && sh -n "$zoom_watcher"; then
     mkdir -p "$zoom_dir"
     : > "$zoom_dir/wheel.log"
     printf 'scale=1.000\n' > "$zoom_dir/state"
+    MMI_MIRROR_ZOOM_MAP=steps \
     MMI_MIRROR_WHEEL_LOG="$zoom_dir/wheel.log" \
     MMI_MIRROR_ZOOM_STATE="$zoom_dir/state" \
     MMI_MIRROR_ZOOM_RESTART="$zoom_dir/restart" \
@@ -653,18 +655,18 @@ if [ "$zoom_ok" = 1 ] && sh -n "$zoom_watcher"; then
         'WHEEL_ZOOM_INPUT magnification=40 delta=16 action=ZOOM_OUT steps=16' \
         >> "$zoom_dir/wheel.log"
     sleep 2
-    [ "$(sed -n 's/^scale=//p' "$zoom_dir/state")" = "0.400" ] || zoom_ok=0
+    [ "$(sed -n 's/^scale=//p' "$zoom_dir/state")" = "0.100" ] || zoom_ok=0
     printf '%s\n' \
         'WHEEL_LIFECYCLE carplay_session=0 action=OBSERVE_ONLY' \
         >> "$zoom_dir/wheel.log"
     sleep 2
-    [ "$(sed -n 's/^scale=//p' "$zoom_dir/state")" = "1.000" ] || zoom_ok=0
+    [ "$(sed -n 's/^scale=//p' "$zoom_dir/state")" = "0.650" ] || zoom_ok=0
     printf '%s\n' \
         'WHEEL_LIFECYCLE carplay_session=1 action=OBSERVE_ONLY' \
         'WHEEL_ZOOM_INPUT magnification=15 delta=-1 action=ZOOM_IN steps=1' \
         >> "$zoom_dir/wheel.log"
     sleep 2
-    [ "$(sed -n 's/^scale=//p' "$zoom_dir/state")" = "1.040" ] || zoom_ok=0
+    [ "$(sed -n 's/^scale=//p' "$zoom_dir/state")" = "0.690" ] || zoom_ok=0
     : > "$zoom_dir/stop"
     wait "$zoom_pid" 2>/dev/null || true
     if [ "$zoom_ok" = 1 ]; then
@@ -674,6 +676,52 @@ if [ "$zoom_ok" = 1 ] && sh -n "$zoom_watcher"; then
     fi
 else
     bad "MMI Mirror local zoom hooks are missing"
+fi
+
+begin_case "MMI Mirror absolute zoom map follows the OEM magnification"
+abs_ok=1
+if sh -n "$zoom_watcher"; then
+    abs_dir="$case_dir/zoom-absolute"
+    mkdir -p "$abs_dir"
+    : > "$abs_dir/wheel.log"
+    printf 'scale=1.000\n' > "$abs_dir/state"
+    MMI_MIRROR_ZOOM_MAP=absolute \
+    MMI_MIRROR_WHEEL_LOG="$abs_dir/wheel.log" \
+    MMI_MIRROR_ZOOM_STATE="$abs_dir/state" \
+    MMI_MIRROR_ZOOM_RESTART="$abs_dir/restart" \
+    MMI_MIRROR_ZOOM_STOP="$abs_dir/stop" \
+        /bin/sh "$zoom_watcher" > "$case_dir/zoom-absolute.txt" 2>&1 &
+    abs_pid=$!
+    sleep 2
+    printf '%s\n' \
+        'WHEEL_ZOOM_INPUT magnification=500 delta=1 action=ZOOM_OUT' \
+        >> "$abs_dir/wheel.log"
+    sleep 2
+    [ "$(sed -n 's/^scale=//p' "$abs_dir/state")" = "1.000" ] || abs_ok=0
+    printf '%s\n' \
+        'WHEEL_ZOOM_INPUT magnification=1500 delta=10 action=ZOOM_OUT' \
+        >> "$abs_dir/wheel.log"
+    sleep 2
+    [ "$(sed -n 's/^scale=//p' "$abs_dir/state")" = "0.550" ] || abs_ok=0
+    printf '%s\n' \
+        'WHEEL_ZOOM_INPUT magnification=2500 delta=10 action=ZOOM_OUT' \
+        >> "$abs_dir/wheel.log"
+    sleep 2
+    [ "$(sed -n 's/^scale=//p' "$abs_dir/state")" = "0.100" ] || abs_ok=0
+    printf '%s\n' \
+        'WHEEL_ZOOM_INPUT magnification=0 delta=-10 action=ZOOM_IN' \
+        >> "$abs_dir/wheel.log"
+    sleep 2
+    [ "$(sed -n 's/^scale=//p' "$abs_dir/state")" = "1.500" ] || abs_ok=0
+    : > "$abs_dir/stop"
+    wait "$abs_pid" 2>/dev/null || true
+    if [ "$abs_ok" = 1 ]; then
+        ok
+    else
+        bad "absolute zoom map did not follow the OEM magnification axis"
+    fi
+else
+    bad "absolute zoom watcher syntax check failed"
 fi
 
 begin_case "Live zoom hook is a QNX ARM glViewport interposer"
@@ -705,7 +753,8 @@ printf '%s\n' \
     'MMI_CLASSIC_FULL_SCALE=0.940' \
     'MMI_CLASSIC_SMALL_SCALE=0.940' \
     'MMI_SPORT_FULL_SCALE=0.940' \
-    'MMI_SPORT_SMALL_SCALE=0.940' > "$zoom_runtime/config.local"
+    'MMI_SPORT_SMALL_SCALE=0.940' \
+    'MMI_MIRROR_ZOOM_MAP=steps' > "$zoom_runtime/config.local"
 fake_bin="$case_dir/fake-mirror-display"
 printf '%s\n' \
     '#!/bin/sh' \
@@ -747,13 +796,13 @@ attempt=0
 while [ "$attempt" -lt 120 ]; do
     zoom_scale=$(sed -n 's/^scale=//p' "$zoom_tmp/state" 2>/dev/null | tail -n 1)
     zoom_starts=$(wc -l < "$zoom_tmp/args.log" 2>/dev/null | awk '{print $1+0}')
-    [ "$zoom_scale" = "1.240" ] && break
+    [ "$zoom_scale" = "0.890" ] && break
     sleep 0.1
     attempt=$((attempt + 1))
 done
 zoom_scale=$(sed -n 's/^scale=//p' "$zoom_tmp/state" 2>/dev/null | tail -n 1)
 zoom_starts=$(wc -l < "$zoom_tmp/args.log" 2>/dev/null | awk '{print $1+0}')
-[ "$zoom_scale" = "1.240" ] || zoom_launcher_ok=0
+[ "$zoom_scale" = "0.890" ] || zoom_launcher_ok=0
 [ "${zoom_starts:-0}" -eq 1 ] || zoom_launcher_ok=0
 grep -F -- '--classic-full-scale 0.940' "$zoom_tmp/args.log" >/dev/null 2>&1 ||
     zoom_launcher_ok=0

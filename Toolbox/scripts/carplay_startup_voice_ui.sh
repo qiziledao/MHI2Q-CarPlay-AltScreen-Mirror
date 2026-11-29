@@ -10,16 +10,14 @@ for candidate in /net/mmx/fs/sda0 /net/mmx/fs/sda1 /net/mmx/fs/sdb0 /net/mmx/fs/
     [ -n "$V6_VOLUME" ] && break
     [ -d "$candidate/Toolbox" ] && V6_VOLUME=$candidate
 done
-[ -n "$V6_VOLUME" ] || {
-    echo "STARTUP_VOICE=FAIL reason=no_sd"
-    exit 1
-}
 
 PREFIX=${CARPLAY_STARTUP_VOICE_PREFIX:-}
 CFG=${CARPLAY_STARTUP_VOICE_CONFIG:-$PREFIX/mnt/app/root/carplay-altscreen/config.ini}
 TARGET=$PREFIX/mnt/app/root/carplay-altscreen/bin/mirror/carplay-alt111-mirror-display
 STATE=$PREFIX/mnt/app/root/carplay-altscreen/state/startup-voice.conf
-VOICES=$V6_VOLUME/Toolbox/carplay_alt_screen/startup_voice
+CAR_VOICES=$PREFIX/mnt/app/root/carplay-altscreen/startup_voice
+SD_VOICES=${V6_VOLUME:+$V6_VOLUME/Toolbox/carplay_alt_screen/startup_voice}
+if [ -s "$CAR_VOICES/off.audio" ]; then VOICES=$CAR_VOICES; else VOICES=$SD_VOICES; fi
 AUDIO_OFFSET=${CARPLAY_STARTUP_AUDIO_OFFSET:-3933244}
 AUDIO_BYTES=${CARPLAY_STARTUP_AUDIO_BYTES:-220726}
 TESTING=${CARPLAY_STARTUP_VOICE_TESTING:-0}

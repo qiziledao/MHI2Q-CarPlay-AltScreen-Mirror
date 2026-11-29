@@ -12,15 +12,27 @@ for candidate in /net/mmx/fs/sda0 /net/mmx/fs/sda1 /net/mmx/fs/sdb0 /net/mmx/fs/
     [ -n "$V6_VOLUME" ] && break
     if [ -d "$candidate/Toolbox" ]; then V6_VOLUME=$candidate; break; fi
 done
-[ -n "$V6_VOLUME" ] || { echo "STARTUP_LOGO=FAIL reason=no_sd"; exit 1; }
 
 ROOT=${CARPLAY_STARTUP_LOGO_PREFIX:-}
 CFG=${CARPLAY_STARTUP_LOGO_CONFIG:-$ROOT/mnt/app/root/carplay-altscreen/config.ini}
 TARGET=$ROOT/mnt/app/root/carplay-altscreen/bin/mirror/carplay-alt111-mirror-display
-VARIANTS=$V6_VOLUME/Toolbox/carplay_alt_screen/startup_logo
-STOCK=$V6_VOLUME/Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display
+CAR_LOGO_ROOT=$ROOT/mnt/app/root/carplay-altscreen/startup_logo
+SD_LOGO_ROOT=${V6_VOLUME:+$V6_VOLUME/Toolbox/carplay_alt_screen/startup_logo}
+if [ -s "$CAR_LOGO_ROOT/carplay-alt111-mirror-display-no-logo" ]; then
+    VARIANTS=$CAR_LOGO_ROOT
+elif [ -n "$SD_LOGO_ROOT" ]; then
+    VARIANTS=$SD_LOGO_ROOT
+else
+    echo "STARTUP_LOGO=FAIL reason=no_variants"
+    exit 1
+fi
+CAR_STOCK=$CAR_LOGO_ROOT/carplay-alt111-mirror-display-stock
+SD_STOCK=${V6_VOLUME:+$V6_VOLUME/Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display}
+if [ -s "$CAR_STOCK" ]; then STOCK=$CAR_STOCK; else STOCK=$SD_STOCK; fi
 STATE=$ROOT/mnt/app/root/carplay-altscreen/state/startup-logo.conf
-VOICE_UI=$V6_VOLUME/Toolbox/scripts/carplay_startup_voice_ui.sh
+CAR_VOICE_UI=$ROOT/eso/hmi/engdefs/scripts/mqb/carplay_startup_voice_ui.sh
+SD_VOICE_UI=${V6_VOLUME:+$V6_VOLUME/Toolbox/scripts/carplay_startup_voice_ui.sh}
+if [ -s "$CAR_VOICE_UI" ]; then VOICE_UI=$CAR_VOICE_UI; else VOICE_UI=$SD_VOICE_UI; fi
 
 logo_on_device() { [ -z "$ROOT" ] && [ -d /proc/boot ] && [ -d /mnt/app ]; }
 logo_mount_rw() {

@@ -27,3 +27,14 @@ MMI_SPORT_SMALL_OFFSET_Y=0
 
 MMI_MIRROR_LOG=/tmp/mmi-mirror-display.log
 MMI_MIRROR_LOG_MAX_BYTES=524288
+
+# Wheel zoom mapping.
+#   absolute = map the OEM magnification axis onto the local scale (default);
+#              the first wheel event is the 1.000 anchor, 2500 = MIN.
+#   steps    = accumulate wheel steps (RC4-RC7 behavior).
+MMI_MIRROR_ZOOM_MAP=absolute
+MMI_MIRROR_ZOOM_STEP=0.04
+MMI_MIRROR_ZOOM_DEFAULT=0.65
+MMI_MIRROR_ZOOM_MIN=0.10
+MMI_MIRROR_ZOOM_MAX=1.50
+MMI_MIRROR_ZOOM_MAG_MAX=2500

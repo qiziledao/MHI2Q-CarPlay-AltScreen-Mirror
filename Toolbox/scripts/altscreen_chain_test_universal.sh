@@ -101,6 +101,9 @@ UNIVERSAL_SRC="$ARTIFACT_DIR/universal/libcarplay_altscreen.so"
 UNIVERSAL_REL="/mnt/app/root/carplay-altscreen/lib/libcarplay_altscreen.so"
 LEGACY_UNIVERSAL_REL="/mnt/app/root/hooks/libcarplay_altscreen.so"
 UNIVERSAL_DST="$(p "$UNIVERSAL_REL")"
+CARD_RELOAD_SRC="$ARTIFACT_DIR/universal/libmmi_card_reload.so"
+CARD_RELOAD_REL="/mnt/app/root/carplay-altscreen/lib/libmmi_card_reload.so"
+CARD_RELOAD_DST="$(p "$CARD_RELOAD_REL")"
 RGI_META_SRC="$ARTIFACT_DIR/rgi_meta/libcarplay_rgi_meta.so"
 RGI_META_REL="/mnt/app/root/carplay-altscreen/lib/libcarplay_rgi_meta.so"
 RGI_META_DST="$(p "$RGI_META_REL")"
@@ -477,11 +480,11 @@ config_project_remainder() {
         {
             line=$0
             gsub(/[ \t\r]/,"",line)
-            gsub(/\/mnt\/app\/root\/carplay-altscreen\/lib\/libcarplay_[A-Za-z0-9_]*\.so:/,"",line)
+            gsub(/\/mnt\/app\/root\/carplay-altscreen\/lib\/lib(carplay_[A-Za-z0-9_]*|mmi_card_reload)\.so:/,"",line)
             gsub(/\/mnt\/app\/root\/hooks\/(libcarplay_[A-Za-z0-9_]*|libcp_mirror)\.so:/,"",line)
-            gsub(/:\/mnt\/app\/root\/carplay-altscreen\/lib\/libcarplay_[A-Za-z0-9_]*\.so/,"",line)
+            gsub(/:\/mnt\/app\/root\/carplay-altscreen\/lib\/lib(carplay_[A-Za-z0-9_]*|mmi_card_reload)\.so/,"",line)
             gsub(/:\/mnt\/app\/root\/hooks\/(libcarplay_[A-Za-z0-9_]*|libcp_mirror)\.so/,"",line)
-            gsub(/=\/mnt\/app\/root\/carplay-altscreen\/lib\/libcarplay_[A-Za-z0-9_]*\.so"/,"=\"",line)
+            gsub(/=\/mnt\/app\/root\/carplay-altscreen\/lib\/lib(carplay_[A-Za-z0-9_]*|mmi_card_reload)\.so"/,"=\"",line)
             gsub(/=\/mnt\/app\/root\/hooks\/(libcarplay_[A-Za-z0-9_]*|libcp_mirror)\.so"/,"=\"",line)
             gsub(/,"LD_PRELOAD="/,"",line); gsub(/"LD_PRELOAD=",/,"",line); gsub(/"LD_PRELOAD="/,"",line)
             for (i=1;i<=n;i++) {
@@ -508,6 +511,10 @@ verify_config_context() (
         awk -v hook="$UNIVERSAL_REL" -v exclude=/mnt/app/root/hooks/libcarplay_hook.so \
             -v exclude2=/mnt/app/root/hooks/libcp_mirror.so -v exclude_prefix=/mnt/app/root/hooks/libcarplay_altscreen.so \
             -v insert_if_absent=1 -f "$PRELOAD_AWK" "$TXN_DIR/identity.si.rgi" > "$TXN_DIR/identity.si" || return 1
+        awk -v hook="$CARD_RELOAD_REL" \
+            -v exclude=/mnt/app/root/hooks/libcarplay_hook.so \
+            -v insert_if_absent=1 -f "$PRELOAD_AWK" "$TXN_DIR/identity.si" > "$TXN_DIR/identity.si.reload" || return 1
+        mv -f "$TXN_DIR/identity.si.reload" "$TXN_DIR/identity.si" || return 1
         if ! same_bytes "$TXN_DIR/identity.si" "$(p "$LIVE_JSON_SI")"; then
             awk -v hook="$UNIVERSAL_REL" -v insert_if_absent=1 -f "$PRELOAD_AWK" "$si" > "$TXN_DIR/identity.si.legacy-no" || return 1
             same_bytes "$TXN_DIR/identity.si.legacy-no" "$(p "$LIVE_JSON_SI")" ||
@@ -957,6 +964,7 @@ restore_originals() (
 check_sources(){
     ensure_dirs "$STATE_DIR" || return 1
     nonempty "$UNIVERSAL_SRC" || { say "FAIL: universal hook missing: $UNIVERSAL_SRC"; return 1; }
+    nonempty "$CARD_RELOAD_SRC" || { say "FAIL: card reload hook missing: $CARD_RELOAD_SRC"; return 1; }
     nonempty "$RGI_META_SRC" || { say "FAIL: V3.3 RGI metadata hook missing: $RGI_META_SRC"; return 1; }
     nonempty "$RGI_CONFIG" || { say "FAIL: V3.3 RGI config helper missing: $RGI_CONFIG"; return 1; }
     nonempty "$PRELOAD_AWK" || { say "FAIL: altscreen_preload.awk missing"; return 1; }
@@ -984,6 +992,7 @@ cmd_install(){
     ensure_dirs "$(dirname -- "$UNIVERSAL_DST")" "$(p "$LIVE_LIBTARGET")" "$(dirname -- "$PROBE_MARKER")" || goto_fail=1
     if [ "${goto_fail:-0}" != 1 ]; then restore_overlay_baseline || goto_fail=1; fi
     if [ "${goto_fail:-0}" != 1 ]; then stage_and_publish "$UNIVERSAL_SRC" "$UNIVERSAL_DST" 755 || goto_fail=1; fi
+    if [ "${goto_fail:-0}" != 1 ]; then stage_and_publish "$CARD_RELOAD_SRC" "$CARD_RELOAD_DST" 755 || goto_fail=1; fi
     if [ "${goto_fail:-0}" != 1 ]; then stage_and_publish "$RGI_META_SRC" "$RGI_META_DST" 755 || goto_fail=1; fi
     if [ "${goto_fail:-0}" != 1 ]; then
         # Normalize both project preloads idempotently.  RGI first, then
@@ -1005,9 +1014,16 @@ cmd_install(){
                 -v insert_if_absent=1 -f "$PRELOAD_AWK" "$cfg_rgi" > "$cfg" || goto_fail=1
         fi
         if [ "${goto_fail:-0}" != 1 ]; then
+            cfg_reload="$TXN_DIR/card-reload-config"
+            awk -v hook="$CARD_RELOAD_REL" \
+                -v exclude=/mnt/app/root/hooks/libcarplay_hook.so \
+                -v insert_if_absent=1 -f "$PRELOAD_AWK" "$cfg" > "$cfg_reload" || goto_fail=1
+            [ "${goto_fail:-0}" = 1 ] || cfg=$cfg_reload
+        fi
+        if [ "${goto_fail:-0}" != 1 ]; then
             stage_and_publish "$cfg" "$(p "$LIVE_JSON_SI")" 644 || goto_fail=1
         fi
-        rm -f "$cfg_rgi" "$cfg"
+        rm -f "$cfg_rgi" "$cfg" "$TXN_DIR/card-reload-config"
     fi
     # RGI message IDs in every install mode: NO still shows road + ETA in the
     # stock lower bar.
@@ -1022,6 +1038,7 @@ cmd_install(){
     fi
     if [ "${goto_fail:-0}" != 1 ]; then
         awk -v query="$UNIVERSAL_REL" -f "$PRELOAD_AWK" "$(p "$LIVE_JSON_SI")" >/dev/null || goto_fail=1
+        awk -v query="$CARD_RELOAD_REL" -f "$PRELOAD_AWK" "$(p "$LIVE_JSON_SI")" >/dev/null || goto_fail=1
         awk -v query="$RGI_META_REL" -f "$PRELOAD_AWK" "$(p "$LIVE_JSON_SI")" >/dev/null || goto_fail=1
         /bin/sh "$RGI_CONFIG" verify "$(p "$LIVE_JSON_DIO")" >/dev/null || goto_fail=1
         /bin/sh "$RGI_CONFIG" verify "$(p "$LIVE_JSON_DIO")" telephony >/dev/null || goto_fail=1
