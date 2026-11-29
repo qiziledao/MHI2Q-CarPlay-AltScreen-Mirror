@@ -115,7 +115,7 @@ cpv6_check_package() {
         "$CPV6_SCRIPTS/carplay_v6_common.sh" \
         "$CPV6_SCRIPTS/carplay_v6_restore_engine.sh" \
         "$CPV6_SCRIPTS/carplay_v6_rescue.sh" \
-        "$CPV6_SCRIPTS/carplay_v6_clean_legacy_viewarea.sh" \
+        "$CPV6_SCRIPTS/carplay_v6_center_map.sh" \
         "$CPV6_VOLUME/Toolbox/apps/mmi-mirror/scripts/start_mmi_mirror.sh" \
         "$CPV6_VOLUME/Toolbox/apps/mmi-mirror/scripts/mmi_mirror_zoom_watch.sh" \
         "$CPV6_SCRIPTS/stop_mmi_cockpit_carplay_test.sh"; do

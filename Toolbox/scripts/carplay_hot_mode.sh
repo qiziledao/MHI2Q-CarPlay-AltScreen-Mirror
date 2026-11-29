@@ -191,6 +191,24 @@ stop_alt() {
 start_alt() {
     say "HOT_START=ALT"
     rm -f "$ALT_STOP_GUARD"
+    # The AltScreen supervisor normally starts at boot and keeps watching the
+    # stop guard. Removing the guard resumes the existing alt display; starting
+    # a second supervisor would exit at once and be mistaken for a failure,
+    # which used to fall through to the full mode path and a head-unit reboot.
+    alt_sup_pid=$(cat "$TMP_ROOT/altscreen_stream_supervisor.pid" 2>/dev/null | head -n 1)
+    case "$alt_sup_pid" in ''|*[!0-9]*) alt_sup_pid= ;; esac
+    if { [ -n "$alt_sup_pid" ] && is_pid_alive "$alt_sup_pid"; } || [ -f "$ALT_ACTIVE" ]; then
+        n=0
+        while [ "$n" -lt 8 ]; do
+            [ -f "$ALT_ACTIVE" ] && break
+            sleep 1
+            n=$((n + 1))
+        done
+        if [ -f "$ALT_ACTIVE" ]; then
+            say "HOT_START=ALT action=RESUMED supervisor_pid=${alt_sup_pid:-unknown}"
+            return 0
+        fi
+    fi
     [ -x "$ALT_START" ] || {
         say "HOT_START=FAIL mode=alt reason=supervisor_missing"
         return 1
@@ -200,13 +218,20 @@ start_alt() {
     ) > "$LOG_DIR/carplay-hot-alt-start.log" 2>&1 &
     pid=$!
     echo "$pid" > "$HOT_ALT_PID" 2>/dev/null || true
-    sleep 1
-    is_pid_alive "$pid" || {
-        tail -40 "$LOG_DIR/carplay-hot-alt-start.log" 2>/dev/null || true
-        say "HOT_START=FAIL mode=alt reason=supervisor_exited"
-        return 1
-    }
-    return 0
+    n=0
+    while [ "$n" -lt 8 ]; do
+        [ -f "$ALT_ACTIVE" ] && break
+        is_pid_alive "$pid" || break
+        sleep 1
+        n=$((n + 1))
+    done
+    if [ -f "$ALT_ACTIVE" ]; then
+        say "HOT_START=ALT action=STARTED pid=$pid"
+        return 0
+    fi
+    tail -40 "$LOG_DIR/carplay-hot-alt-start.log" 2>/dev/null || true
+    say "HOT_START=FAIL mode=alt reason=startup_probe"
+    return 1
 }
 
 stop_mirror() {
