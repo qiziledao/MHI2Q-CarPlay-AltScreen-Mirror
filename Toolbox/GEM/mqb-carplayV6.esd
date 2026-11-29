@@ -59,3 +59,7 @@ script
 script
    value    sys 1 0x0100 "/eso/hmi/engdefs/scripts/mqb/carplay_v6_collect_logs.sh"
    label    "COLLECT LOGS - copy CarPlay diagnostics to the SD card"
+
+script
+   value    sys 1 0x0100 "/eso/hmi/engdefs/scripts/mqb/carplay_v6_clean_legacy_viewarea.sh"
+   label    "CLEAN LEGACY VIEW AREA - remove old w1080 cfg (full 1440x542 map)"

@@ -195,14 +195,15 @@ else
     bad "shell syntax error"
 fi
 
-begin_case "Green Menu exposes install, uninstall and collect logs"
+begin_case "Green Menu exposes install, uninstall, collect logs and legacy view-area cleanup"
 gem_menu="$PACKAGE/Toolbox/GEM/mqb-carplayV6.esd"
 alt_wrapper="$PACKAGE/Toolbox/scripts/carplay_v6_install_alt.sh"
 mirror_wrapper="$PACKAGE/Toolbox/scripts/carplay_v6_install_mirror.sh"
-if [ "$(grep -c '^script' "$gem_menu")" = 3 ] &&
+if [ "$(grep -c '^script' "$gem_menu")" = 4 ] &&
    assert_contains "$gem_menu" "INSTALL / UPDATE" &&
    assert_contains "$gem_menu" "UNINSTALL / RESTORE FACTORY" &&
    assert_contains "$gem_menu" "COLLECT LOGS" &&
+   assert_contains "$gem_menu" "CLEAN LEGACY VIEW AREA" &&
    assert_not_contains "$gem_menu" "CarPlay Settings" &&
    assert_not_contains "$gem_menu" "TEST PREFLIGHT" &&
    [ ! -e "$PACKAGE/Toolbox/GEM/mqb-carplaycfg.esd" ] &&
@@ -213,7 +214,7 @@ if [ "$(grep -c '^script' "$gem_menu")" = 3 ] &&
    assert_not_contains "$mirror_wrapper" '${0%/*}/carplay_v6_install.sh'; then
     ok
 else
-    bad "green menu entries are not install, uninstall and collect logs"
+    bad "green menu entries are not install, uninstall, collect logs and clean view area"
 fi
 
 begin_case "Software-update metainfo preserves the vehicle-tested layout"

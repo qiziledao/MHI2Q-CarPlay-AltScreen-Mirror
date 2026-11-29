@@ -85,6 +85,7 @@ for f in \
     /tmp/mmi-mirror-basevideo.ready \
     /mnt/app/root/carplay-mode/selected \
     /mnt/app/root/carplay-mode/HOT_MODE_ENABLED \
+    /mnt/app/root/hooks/cluster_viewarea.cfg \
     /tmp/.carplay_mode.pending \
     /tmp/carplay-hot-alt-start.log \
     /tmp/carplay-hot-alt-stop.log \
