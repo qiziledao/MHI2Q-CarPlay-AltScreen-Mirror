@@ -476,10 +476,44 @@ public final class CarPlayConfigUi {
         } finally {
             try { if (in != null) in.close(); } catch (Throwable t) {}
         }
-        reloadRgiManifestValues();
+        reloadRgiManifestValuesAsync();
         VALUES[IDX_MODE] = readMode();
         loaded = true;
         showAll();
+    }
+
+    private static boolean rgLoaded;
+    private static boolean rgLoading;
+
+    /*
+     * The manifest helper is a /bin/sh process that scans the SD/car RGI packs
+     * with many awk/sed calls; running it inline blocked the HMI thread for
+     * 1-3 s on the first Connectivity activation. Load it once in the
+     * background so the screen opens immediately with the defaults and the
+     * values fill in when the helper finishes.
+     */
+    private static void reloadRgiManifestValuesAsync() {
+        synchronized (CarPlayConfigUi.class) {
+            if (rgLoaded || rgLoading) return;
+            rgLoading = true;
+        }
+        Thread worker = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    reloadRgiManifestValues();
+                    showAll();
+                } catch (Throwable t) {
+                    log("RGI manifest preload failed: " + t);
+                } finally {
+                    synchronized (CarPlayConfigUi.class) {
+                        rgLoaded = true;
+                        rgLoading = false;
+                    }
+                }
+            }
+        });
+        worker.setDaemon(true);
+        worker.start();
     }
 
     private static void reloadRgiManifestValues() {

@@ -66,6 +66,7 @@ cpv6_check_package() {
     CPV6_OK=0
     cpv6_require "$CPV6_SCRIPTS/altscreen_install.sh" || CPV6_OK=1
     cpv6_require "$CPV6_SCRIPTS/install_carplay_rgi.sh" || CPV6_OK=1
+    cpv6_require "$CPV6_SCRIPTS/carplay_rgi_pack_copy.sh" || CPV6_OK=1
     cpv6_require "$CPV6_SCRIPTS/install_mmi_mirror.sh" || CPV6_OK=1
     cpv6_require "$CPV6_SCRIPTS/carplay_mode.sh" || CPV6_OK=1
     cpv6_require "$CPV6_SCRIPTS/altscreen_cfg_ui.sh" || CPV6_OK=1
@@ -550,6 +551,13 @@ cpv6_mark rgi_install
 cpv6_step "6/9 Install/update CarPlay RGI"
 if ! v6_run rgi_install /bin/sh "$CPV6_SCRIPTS/install_carplay_rgi.sh"; then
     cpv6_fail "CarPlay RGI install failed; inspect Backup/<version>/CarPlayRGI"
+fi
+
+cpv6_mark rgi_packs
+cpv6_step "6b/9 Copy SD RGI packs to the head unit"
+if ! v6_run rgi_packs env CPV6_CAR_RGI=/mnt/app/root/carplay-altscreen/RGI \
+    /bin/sh "$CPV6_SCRIPTS/carplay_rgi_pack_copy.sh" "$CPV6_VOLUME/RGI"; then
+    cpv6_fail "could not copy the SD RGI packs to the head unit"
 fi
 
 cpv6_mark mirror_install
