@@ -1,8 +1,8 @@
 ArtifactVersion=V2.2-V6.1.1MirrorZoomRC7
 CandidatePhase=V6.1.1_MIRROR_ZOOM_RC7
 UnifiedJarPath=Toolbox/apps/mmi-mirror/carplay_hook-unified.jar
-UnifiedJarSize=222746
-UnifiedJarSHA256=A22ED616578EE4D224B0327450B01BBFEB547EEECF3B59180FC3D6414AA3278C
+UnifiedJarSize=222747
+UnifiedJarSHA256=D6558F351DFD26966DB54F1FE70001A8CF9BDD8A4C03418DE97A9A147F2C474B
 MMIMenuPatch=V6_CONFIG_UI_V5_AUDI_NEON
 MMIMenuPatchSource=Toolbox/carplay_alt_screen/hmi/config-ui/src/com/luka/carplay/connectivity/CarPlayConfigUi.java
 WheelZoomBridge=INJECTED

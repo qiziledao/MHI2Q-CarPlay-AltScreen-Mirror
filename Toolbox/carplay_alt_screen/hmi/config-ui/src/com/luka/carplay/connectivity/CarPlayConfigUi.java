@@ -667,7 +667,7 @@ public final class CarPlayConfigUi {
         } else if (index == IDX_BOOT_VOICE) {
             String[] pair = setting(index, value);
             ok = run(new String[]{
-                "/bin/sh", CFG_HELPER, "set", pair[0], pair[1], pair[2]
+                "/bin/sh", CFG_HELPER, "cycle", pair[0], pair[1], pair[2]
             });
             if (ok && VALUES[IDX_MODE] == 0) {
                 if (run(new String[]{
@@ -682,7 +682,7 @@ public final class CarPlayConfigUi {
         } else if (isBootSetting(index)) {
             String[] pair = setting(index, value);
             ok = run(new String[]{
-                "/bin/sh", CFG_HELPER, "set", pair[0], pair[1], pair[2]
+                "/bin/sh", CFG_HELPER, "cycle", pair[0], pair[1], pair[2]
             });
             if (ok && !run(new String[]{"/bin/sh", BOOT_HELPER, "apply"})) {
                 statusText = TEXT_BASE + 48;
@@ -711,7 +711,7 @@ public final class CarPlayConfigUi {
         } else {
             String[] pair = setting(index, value);
             ok = run(new String[]{
-                "/bin/sh", CFG_HELPER, "set", pair[0], pair[1], pair[2]
+                "/bin/sh", CFG_HELPER, "cycle", pair[0], pair[1], pair[2]
             });
             if (ok && index != IDX_SIRI) {
                 if (VALUES[IDX_MODE] == 1) {
@@ -859,7 +859,7 @@ public final class CarPlayConfigUi {
                 String.valueOf(value)};
         }
         if (index == IDX_OPACITY) {
-            return new String[]{"/bin/sh", CFG_HELPER, "set",
+            return new String[]{"/bin/sh", CFG_HELPER, "cycle",
                 "rgi", "opacity", scaleArg(value)};
         }
         return new String[]{"/bin/sh", RGI_MENU_HELPER, "set-scale",
