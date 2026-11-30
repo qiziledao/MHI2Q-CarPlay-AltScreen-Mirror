@@ -555,9 +555,9 @@ fi
 
 cpv6_mark rgi_packs
 cpv6_step "6b/9 Copy SD RGI packs to the head unit"
-if ! v6_run rgi_packs env CPV6_CAR_RGI=/mnt/app/root/carplay-altscreen/RGI \
-    /bin/sh "$CPV6_SCRIPTS/carplay_rgi_pack_copy.sh" "$CPV6_VOLUME/RGI"; then
-    cpv6_fail "could not copy the SD RGI packs to the head unit"
+if ! v6_run rgi_packs /bin/sh "$CPV6_SCRIPTS/carplay_rgi_pack_copy.sh" \
+    "$CPV6_VOLUME/RGI" "/mnt/app/root/carplay-altscreen/RGI"; then
+    v6_say "WARNING: could not copy the SD RGI packs; continuing without the custom pack"
 fi
 
 cpv6_mark mirror_install

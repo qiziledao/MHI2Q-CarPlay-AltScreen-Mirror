@@ -5,7 +5,7 @@
 set -u
 
 SD_RGI=${1:-}
-CAR_RGI=${CPV6_CAR_RGI:-/mnt/app/root/carplay-altscreen/RGI}
+CAR_RGI=${2:-${CPV6_CAR_RGI:-/mnt/app/root/carplay-altscreen/RGI}}
 
 if [ -z "$SD_RGI" ] || [ ! -d "$SD_RGI" ]; then
     echo "RGI_PACK_COPY=NO_SD_PACK"
@@ -28,6 +28,10 @@ for pack in "$SD_RGI"/*; do
     [ -f "$pack/manifest.ini" ] || continue
     name=${pack##*/}
     rm -rf "$CAR_RGI/$name" 2>/dev/null || true
+    # macOS AppleDouble/._* and .DS_Store have overlong names on FAT32 and make
+    # QNX cp fail with "Filename too long"; drop them before copying.
+    find "$pack" -name '._*' -exec rm -f {} \; 2>/dev/null || true
+    find "$pack" -name '.DS_Store' -exec rm -f {} \; 2>/dev/null || true
     if cp -R "$pack" "$CAR_RGI/$name"; then
         n=$((n + 1))
         echo "RGI_PACK_COPIED=$name"
