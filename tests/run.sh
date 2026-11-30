@@ -1307,7 +1307,7 @@ if command -v javac >/dev/null 2>&1 &&
        > "$case_dir/menu-bank-test.txt" 2>&1 &&
    java -cp "$menu_test_dir:$menu_stock:$menu_jar" UiContractTest \
        > "$case_dir/menu-ui-test.txt" 2>&1 &&
-   assert_contains "$case_dir/menu-bank-test.txt" "MENU_BANK=PASS ids=25 v6=25" &&
+   assert_contains "$case_dir/menu-bank-test.txt" "MENU_BANK=PASS ids=33 v6=33" &&
    assert_contains "$case_dir/menu-ui-test.txt" "UI_CONTRACT=PASS texts=50"; then
     menu_test_ok=1
 fi

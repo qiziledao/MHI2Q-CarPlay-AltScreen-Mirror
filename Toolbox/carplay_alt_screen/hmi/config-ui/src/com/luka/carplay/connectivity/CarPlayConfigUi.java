@@ -93,7 +93,9 @@ public final class CarPlayConfigUi {
         2500905, 2500906, 2500907, 2500908, 2500909,
         2500910, 2500911, 2500912, 2500913, 2500914,
         2500915, 2500916, 2500917, 2500918, 2500919,
-        2500920, 2500921, 2500922, 2500923, 2500924
+        2500920, 2500921, 2500922, 2500923, 2500924,
+        2500925, 2500926, 2500927, 2500928, 2500929,
+        2500930, 2500931, 2500932
     };
     private static final int MODEL_COUNT = MODELS.length;
 
@@ -202,7 +204,16 @@ public final class CarPlayConfigUi {
         "运动大地图卡片缩放（%）",
         "经典小地图卡片缩放（%）",
         "运动小地图卡片缩放（%）",
-        "旋转旋钮调整卡片缩放，20-200%；停止旋转后自动应用。"
+        "旋转旋钮调整卡片缩放，20-200%；停止旋转后自动应用。",
+        "经典大地图卡片 X（0-1200）",
+        "经典大地图卡片 Y（0-360）",
+        "运动大地图卡片 X（0-1200）",
+        "运动大地图卡片 Y（0-360）",
+        "经典小地图卡片 X（0-1200）",
+        "经典小地图卡片 Y（0-360）",
+        "运动小地图卡片 X（0-1200）",
+        "运动小地图卡片 Y（0-360）",
+        "旋转旋钮调整卡片位置；X=576 为水平居中；停止后自动应用。"
     };
 
     private static final String[] FALLBACK3_TEXTS = new String[]{
@@ -246,6 +257,14 @@ public final class CarPlayConfigUi {
     private static final int IDX_SCALE_SPORT_BIG = 22;
     private static final int IDX_SCALE_CLASSIC_SMALL = 23;
     private static final int IDX_SCALE_SPORT_SMALL = 24;
+    private static final int IDX_RGI_X_CLASSIC_BIG = 25;
+    private static final int IDX_RGI_Y_CLASSIC_BIG = 26;
+    private static final int IDX_RGI_X_SPORT_BIG = 27;
+    private static final int IDX_RGI_Y_SPORT_BIG = 28;
+    private static final int IDX_RGI_X_CLASSIC_SMALL = 29;
+    private static final int IDX_RGI_Y_CLASSIC_SMALL = 30;
+    private static final int IDX_RGI_X_SPORT_SMALL = 31;
+    private static final int IDX_RGI_Y_SPORT_SMALL = 32;
 
     private static final String[] RESOLUTIONS = new String[]{
         "1440x455", "1920x607", "1280x404", "1152x364", "720x228", "1840x581"
@@ -284,7 +303,8 @@ public final class CarPlayConfigUi {
     private static final int[] DEFAULTS = new int[]{
         0, 1, 0, 0, 0, 0, 0, 100, 1, 1,
         0, 20, 20, 0, 0, 0, 0, 1, 1, 0, 0,
-        100, 100, 80, 80
+        100, 100, 80, 80,
+        149, 21, 149, 21, 748, 61, 0, 177
     };
     private static final int[] VALUES = new int[MODEL_COUNT];
     private static final ChoiceModel[] choiceModels = new ChoiceModel[MODEL_COUNT];
@@ -498,6 +518,22 @@ public final class CarPlayConfigUi {
                     VALUES[IDX_SCALE_CLASSIC_SMALL] = parsePercent(value, 80);
                 } else if ("sport_small_scale".equals(key)) {
                     VALUES[IDX_SCALE_SPORT_SMALL] = parsePercent(value, 80);
+                } else if ("classic_big_x".equals(key)) {
+                    VALUES[IDX_RGI_X_CLASSIC_BIG] = parseCoord(value, 149);
+                } else if ("classic_big_y".equals(key)) {
+                    VALUES[IDX_RGI_Y_CLASSIC_BIG] = parseCoord(value, 21);
+                } else if ("sport_big_x".equals(key)) {
+                    VALUES[IDX_RGI_X_SPORT_BIG] = parseCoord(value, 149);
+                } else if ("sport_big_y".equals(key)) {
+                    VALUES[IDX_RGI_Y_SPORT_BIG] = parseCoord(value, 21);
+                } else if ("classic_small_x".equals(key)) {
+                    VALUES[IDX_RGI_X_CLASSIC_SMALL] = parseCoord(value, 748);
+                } else if ("classic_small_y".equals(key)) {
+                    VALUES[IDX_RGI_Y_CLASSIC_SMALL] = parseCoord(value, 61);
+                } else if ("sport_small_x".equals(key)) {
+                    VALUES[IDX_RGI_X_SPORT_SMALL] = parseCoord(value, 0);
+                } else if ("sport_small_y".equals(key)) {
+                    VALUES[IDX_RGI_Y_SPORT_SMALL] = parseCoord(value, 177);
                 } else if ("link".equals(key)) {
                     VALUES[IDX_CUSTOM_LINK_BIG] = "1".equals(value) ? 1 : 0;
                 }
@@ -519,6 +555,17 @@ public final class CarPlayConfigUi {
         try {
             int n = Integer.parseInt(value);
             return n >= 0 && n < PLACE_VALUES.length ? n : fallback;
+        } catch (Throwable t) {
+            return fallback;
+        }
+    }
+
+    private static int parseCoord(String value, int fallback) {
+        try {
+            int n = Integer.parseInt(value.trim());
+            if (n < 0) n = 0;
+            if (n > 2000) n = 2000;
+            return n;
         } catch (Throwable t) {
             return fallback;
         }
@@ -781,7 +828,8 @@ public final class CarPlayConfigUi {
                 status = TEXT_BASE + 49;
             } else {
                 int applyIndex = isScaleIndex(index)
-                    ? scaleApplyIndex(index) : index;
+                    ? scaleApplyIndex(index)
+                    : (isRgiPosIndex(index) ? rgiPosCustomIndex(index) : index);
                 if (!run(new String[]{"/bin/sh", APPLY_HELPER,
                         String.valueOf(applyIndex)})) {
                     status = TEXT_BASE + 48;
@@ -797,6 +845,14 @@ public final class CarPlayConfigUi {
     }
 
     private static String[] rangeCommand(int index, int value) {
+        if (isRgiPosIndex(index)) {
+            int base = rgiPosBase(index);
+            int x = VALUES[base];
+            int y = VALUES[base + 1];
+            if (index == base) x = value; else y = value;
+            return new String[]{"/bin/sh", RGI_MENU_HELPER, "set-pos",
+                rgiPosLayout(index), String.valueOf(x), String.valueOf(y)};
+        }
         if (index == IDX_CUSTOM_DAY || index == IDX_CUSTOM_NIGHT) {
             return new String[]{"/bin/sh", RGI_MENU_HELPER, "set-alpha",
                 index == IDX_CUSTOM_DAY ? "day" : "night",
@@ -894,18 +950,22 @@ public final class CarPlayConfigUi {
     private static boolean isRangeIndex(int index) {
         return index == IDX_CUSTOM_DAY || index == IDX_CUSTOM_NIGHT
             || index == IDX_OPACITY
-            || (index >= IDX_SCALE_CLASSIC_BIG && index <= IDX_SCALE_SPORT_SMALL);
+            || (index >= IDX_SCALE_CLASSIC_BIG && index <= IDX_SCALE_SPORT_SMALL)
+            || isRgiPosIndex(index);
     }
 
     private static int rangeMin(int index) {
+        if (isRgiPosIndex(index)) return 0;
         return isScaleIndex(index) ? 20 : 0;
     }
 
     private static int rangeMax(int index) {
+        if (isRgiPosIndex(index)) return (index % 2 == 0) ? 1200 : 360;
         return isScaleIndex(index) ? 200 : 100;
     }
 
     private static int rangeStep(int index) {
+        if (isRgiPosIndex(index)) return (index % 2 == 0) ? 10 : 5;
         return 5;
     }
 
@@ -931,6 +991,30 @@ public final class CarPlayConfigUi {
         int whole = value / 100;
         int frac = value % 100;
         return whole + "." + (frac < 10 ? "0" + frac : String.valueOf(frac));
+    }
+
+    private static boolean isRgiPosIndex(int index) {
+        return index >= IDX_RGI_X_CLASSIC_BIG && index <= IDX_RGI_Y_SPORT_SMALL;
+    }
+
+    private static int rgiPosBase(int index) {
+        return IDX_RGI_X_CLASSIC_BIG + ((index - IDX_RGI_X_CLASSIC_BIG) / 2) * 2;
+    }
+
+    private static String rgiPosLayout(int index) {
+        int base = rgiPosBase(index);
+        if (base == IDX_RGI_X_SPORT_BIG) return "sport_big";
+        if (base == IDX_RGI_X_CLASSIC_SMALL) return "classic_small";
+        if (base == IDX_RGI_X_SPORT_SMALL) return "sport_small";
+        return "classic_big";
+    }
+
+    private static int rgiPosCustomIndex(int index) {
+        int base = rgiPosBase(index);
+        if (base == IDX_RGI_X_SPORT_BIG) return IDX_CUSTOM_SPORT_BIG;
+        if (base == IDX_RGI_X_CLASSIC_SMALL) return IDX_CUSTOM_CLASSIC_SMALL;
+        if (base == IDX_RGI_X_SPORT_SMALL) return IDX_CUSTOM_SPORT_SMALL;
+        return IDX_CUSTOM_CLASSIC_BIG;
     }
 
     private static void attachRangeListener(final int index, final RangeModel model) {
@@ -1738,6 +1822,54 @@ public final class CarPlayConfigUi {
             register(screen, IDX_SCALE_SPORT_SMALL, scaleSportSmallItem);
             pageMenu.addWithPosition(scaleSportSmallItem, pos++);
             menuItems[IDX_SCALE_SPORT_SMALL] = scaleSportSmallItem;
+
+            MenuItemController rgiXClassicBigItem = rotary(terminal,
+                IDX_RGI_X_CLASSIC_BIG, TEXT2_BASE + 61, TEXT2_BASE + 69, 2509976);
+            register(screen, IDX_RGI_X_CLASSIC_BIG, rgiXClassicBigItem);
+            pageMenu.addWithPosition(rgiXClassicBigItem, pos++);
+            menuItems[IDX_RGI_X_CLASSIC_BIG] = rgiXClassicBigItem;
+
+            MenuItemController rgiYClassicBigItem = rotary(terminal,
+                IDX_RGI_Y_CLASSIC_BIG, TEXT2_BASE + 62, TEXT2_BASE + 69, 2509977);
+            register(screen, IDX_RGI_Y_CLASSIC_BIG, rgiYClassicBigItem);
+            pageMenu.addWithPosition(rgiYClassicBigItem, pos++);
+            menuItems[IDX_RGI_Y_CLASSIC_BIG] = rgiYClassicBigItem;
+
+            MenuItemController rgiXSportBigItem = rotary(terminal,
+                IDX_RGI_X_SPORT_BIG, TEXT2_BASE + 63, TEXT2_BASE + 69, 2509978);
+            register(screen, IDX_RGI_X_SPORT_BIG, rgiXSportBigItem);
+            pageMenu.addWithPosition(rgiXSportBigItem, pos++);
+            menuItems[IDX_RGI_X_SPORT_BIG] = rgiXSportBigItem;
+
+            MenuItemController rgiYSportBigItem = rotary(terminal,
+                IDX_RGI_Y_SPORT_BIG, TEXT2_BASE + 64, TEXT2_BASE + 69, 2509979);
+            register(screen, IDX_RGI_Y_SPORT_BIG, rgiYSportBigItem);
+            pageMenu.addWithPosition(rgiYSportBigItem, pos++);
+            menuItems[IDX_RGI_Y_SPORT_BIG] = rgiYSportBigItem;
+
+            MenuItemController rgiXClassicSmallItem = rotary(terminal,
+                IDX_RGI_X_CLASSIC_SMALL, TEXT2_BASE + 65, TEXT2_BASE + 69, 2509980);
+            register(screen, IDX_RGI_X_CLASSIC_SMALL, rgiXClassicSmallItem);
+            pageMenu.addWithPosition(rgiXClassicSmallItem, pos++);
+            menuItems[IDX_RGI_X_CLASSIC_SMALL] = rgiXClassicSmallItem;
+
+            MenuItemController rgiYClassicSmallItem = rotary(terminal,
+                IDX_RGI_Y_CLASSIC_SMALL, TEXT2_BASE + 66, TEXT2_BASE + 69, 2509981);
+            register(screen, IDX_RGI_Y_CLASSIC_SMALL, rgiYClassicSmallItem);
+            pageMenu.addWithPosition(rgiYClassicSmallItem, pos++);
+            menuItems[IDX_RGI_Y_CLASSIC_SMALL] = rgiYClassicSmallItem;
+
+            MenuItemController rgiXSportSmallItem = rotary(terminal,
+                IDX_RGI_X_SPORT_SMALL, TEXT2_BASE + 67, TEXT2_BASE + 69, 2509982);
+            register(screen, IDX_RGI_X_SPORT_SMALL, rgiXSportSmallItem);
+            pageMenu.addWithPosition(rgiXSportSmallItem, pos++);
+            menuItems[IDX_RGI_X_SPORT_SMALL] = rgiXSportSmallItem;
+
+            MenuItemController rgiYSportSmallItem = rotary(terminal,
+                IDX_RGI_Y_SPORT_SMALL, TEXT2_BASE + 68, TEXT2_BASE + 69, 2509983);
+            register(screen, IDX_RGI_Y_SPORT_SMALL, rgiYSportSmallItem);
+            pageMenu.addWithPosition(rgiYSportSmallItem, pos++);
+            menuItems[IDX_RGI_Y_SPORT_SMALL] = rgiYSportSmallItem;
 
             int[] placeOptions = new int[]{
                 TEXT2_BASE + 23, TEXT2_BASE + 24, TEXT2_BASE + 25,
