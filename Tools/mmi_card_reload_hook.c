@@ -9,6 +9,17 @@
  * The loader address is derived from the exported alt_oem_map_startup_ready
  * symbol (vaddr 0x3ed88); the alt_second_screen_load prologue is verified
  * before any call, so a different .so build is left untouched.
+ *
+ * /tmp/mmi-card-reload.log is the diagnostic surface used by the vehicle
+ * checklist:
+ *   guard_symbol_missing      helper not injected, or injected into the wrong
+ *                             process (no alt_oem_map_startup_ready in scope)
+ *   guard_prologue_mismatch   in-car libcarplay_altscreen.so does not match the
+ *                             package this helper was built against
+ *   ready                     symbol and prologue both checked out
+ *   state_change              card files changed
+ *   reload rc=0               stock loader called; the native side must then
+ *                             log PHASE=PHONE_CARD_UI_REFRESH itself
  */
 
 typedef unsigned int u32;
@@ -38,6 +49,11 @@ extern usize fwrite(const void *ptr, usize size, usize nmemb, void *stream);
 #define CARD_ENABLED "/mnt/app/root/carplay-altscreen/state/card.enabled"
 #define CARD_LAYOUT  "/mnt/app/root/carplay-altscreen/state/cluster-card-layout.txt"
 #define RELOAD_LOG   "/tmp/mmi-card-reload.log"
+
+#define GUARD_UNKNOWN  -1
+#define GUARD_OK        0
+#define GUARD_NO_SYMBOL 1
+#define GUARD_BAD_PRO  2
 
 typedef void (*alt_load_fn)(void *cfg);
 
@@ -76,42 +92,66 @@ static int read_card_state(char *buf, int cap) {
     return 1;
 }
 
-static void *card_base(void) {
-    void *sym = dlsym(RTLD_DEFAULT, "alt_oem_map_startup_ready");
-    if (!sym) return 0;
-    char *base = (char *)sym - SYM_ALT_OEM_MAP_STARTUP_READY;
-    if (*(volatile u32 *)(base + OFF_ALT_SECOND_SCREEN_LOAD) != LOAD_PROLOGUE)
-        return 0;
-    return base;
-}
-
-static void log_reload(const char *text, void *base) {
-    void *fp = fopen(RELOAD_LOG, "a");
-    if (!fp) return;
-    char line[160];
-    int n = 0;
-    while (text[n] && n < 80) { line[n] = text[n]; n++; }
-    line[n++] = ' ';
-    unsigned long b = (unsigned long)base;
+static void append_hex(char *line, int *n, unsigned long v) {
     int shift;
     for (shift = 28; shift >= 0; shift -= 4) {
-        int d = (int)((b >> shift) & 0xf);
-        line[n++] = (char)(d < 10 ? '0' + d : 'a' + d - 10);
+        int d = (int)((v >> shift) & 0xf);
+        line[(*n)++] = (char)(d < 10 ? '0' + d : 'a' + d - 10);
     }
+}
+
+/* One diagnostic line: "<text> a=<hex> b=<hex>". */
+static void log_diag(const char *text, unsigned long a, unsigned long b) {
+    void *fp = fopen(RELOAD_LOG, "a");
+    char line[200];
+    int n = 0;
+    if (!fp) return;
+    while (text[n] && n < 110) { line[n] = text[n]; n++; }
+    line[n++] = ' '; line[n++] = 'a'; line[n++] = '=';
+    append_hex(line, &n, a);
+    line[n++] = ' '; line[n++] = 'b'; line[n++] = '=';
+    append_hex(line, &n, b);
     line[n++] = '\n';
     fwrite(line, 1, (usize)n, fp);
     fclose(fp);
+}
+
+/* why: GUARD_OK / GUARD_NO_SYMBOL / GUARD_BAD_PRO */
+static void *card_base(int *why) {
+    *why = GUARD_NO_SYMBOL;
+    void *sym = dlsym(RTLD_DEFAULT, "alt_oem_map_startup_ready");
+    if (!sym) return 0;
+    char *base = (char *)sym - SYM_ALT_OEM_MAP_STARTUP_READY;
+    u32 got = *(volatile u32 *)(base + OFF_ALT_SECOND_SCREEN_LOAD);
+    if (got != LOAD_PROLOGUE) {
+        *why = GUARD_BAD_PRO;
+        return (void *)got; /* reported as the "b=" value by the caller */
+    }
+    *why = GUARD_OK;
+    return base;
 }
 
 static void *worker(void *arg) {
     char last[512];
     char now[512];
     int have = 0;
+    int guard = GUARD_UNKNOWN;
     (void)arg;
     last[0] = 0;
     for (;;) {
-        void *base = card_base();
-        if (base && read_card_state(now, sizeof(now))) {
+        int why = GUARD_UNKNOWN;
+        void *base = card_base(&why);
+        if (why != guard) {
+            guard = why;
+            if (why == GUARD_OK)
+                log_diag("ready symbol=ok prologue=ok", (unsigned long)base, 0);
+            else if (why == GUARD_NO_SYMBOL)
+                log_diag("guard_symbol_missing", 0, 0);
+            else
+                log_diag("guard_prologue_mismatch", (unsigned long)base, LOAD_PROLOGUE);
+        }
+        int changed = 0;
+        if (read_card_state(now, sizeof(now))) {
             if (!have) {
                 int i = 0;
                 while (now[i] && i < (int)sizeof(last) - 1) {
@@ -121,10 +161,7 @@ static void *worker(void *arg) {
                 last[i] = 0;
                 have = 1;
             } else if (strcmp(last, now) != 0) {
-                alt_load_fn load = (alt_load_fn)
-                    ((char *)base + OFF_ALT_SECOND_SCREEN_LOAD);
-                load((void *)((char *)base + OFF_ALT_CARD_CFG));
-                log_reload("reload", base);
+                changed = 1;
                 int i = 0;
                 while (now[i] && i < (int)sizeof(last) - 1) {
                     last[i] = now[i];
@@ -134,6 +171,17 @@ static void *worker(void *arg) {
             }
         } else {
             have = 0;
+        }
+        if (changed) {
+            log_diag("state_change", 0, 0);
+            if (guard == GUARD_OK && base) {
+                alt_load_fn load = (alt_load_fn)
+                    ((char *)base + OFF_ALT_SECOND_SCREEN_LOAD);
+                load((void *)((char *)base + OFF_ALT_CARD_CFG));
+                log_diag("reload rc=0", (unsigned long)base, 0);
+            } else {
+                log_diag("reload skipped guard_failed", (unsigned long)guard, 0);
+            }
         }
         usleep(300000);
     }

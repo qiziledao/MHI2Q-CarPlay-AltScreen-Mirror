@@ -718,23 +718,22 @@ verify_installed(){
   log "INSTALL_VERIFY=PASS runtime=owned jar=project_owned_verified native_preload=verified diagnostics=verified sd_state=verified recovery_set=verified firewall=$firewall"
   return 0
 }
-# V4.0 disclaimer gate: drop a one-shot marker into the published runtime so the
-# mirror plays the disclaimer once on the first boot that runs a customized
-# config.ini, then deletes it. Best-effort and never fatal to INSTALL: a missing
-# marker just means the disclaimer never plays. Reuses the /mnt/app RW remount
-# pattern; the marker lives inside the runtime dir so rollback/RESTORE remove it
-# with the rest of the runtime.
-create_disclaimer_mark(){
+# V4.0 used to drop a one-shot marker here so the mirror played its legal
+# disclaimer once after INSTALL (the "configuration customized" voice prompt on
+# the first CarPlay connection). The V6 package suppresses that prompt, so any
+# pending marker is removed instead of created: without it the mirror never
+# triggers the clip. Best-effort and never fatal to INSTALL.
+clear_disclaimer_mark(){
   mark="$(p /mnt/app/root/carplay-altscreen/disclaimer.mark)"
   rtdir="$(p /mnt/app/root/carplay-altscreen)"
   [ -d "$rtdir" ] || { log "DISCLAIMER_MARK=SKIP reason=runtime_absent (non-fatal)"; return 0; }
   mark_rw=0
   if mount_app_rw >/dev/null 2>&1; then mark_rw=1; APP_RW=1; fi
-  if printf '' > "$mark" 2>/dev/null; then
-    chmod 644 "$mark" 2>/dev/null || true
-    log "DISCLAIMER_MARK=CREATED path=/mnt/app/root/carplay-altscreen/disclaimer.mark"
+  rm -f "$mark" 2>/dev/null || true
+  if [ -e "$mark" ]; then
+    log "DISCLAIMER_MARK=SKIP reason=remove_failed (non-fatal)"
   else
-    log "DISCLAIMER_MARK=SKIP reason=write_failed (non-fatal)"
+    log "DISCLAIMER_MARK=CLEARED path=/mnt/app/root/carplay-altscreen/disclaimer.mark"
   fi
   [ "$mark_rw" = 0 ] || { mount_app_ro >/dev/null 2>&1 && APP_RW=0 || true; }
   return 0
@@ -824,7 +823,7 @@ else
 fi
 
 verify_installed || fail "final installed-state verification failed"
-create_disclaimer_mark
+clear_disclaimer_mark
 sync >/dev/null 2>&1 || fail "sync failed before install commit"
 touch "$TXN/COMMITTED" || fail "cannot commit install transaction"
 sync >/dev/null 2>&1 || fail "cannot durably commit install transaction"

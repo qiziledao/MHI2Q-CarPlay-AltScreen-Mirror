@@ -19,7 +19,10 @@ import de.audi.atip.hmi.model.VirtualButtonModel;
 import de.audi.atip.hmi.model.list.BaseListModel;
 import de.audi.atip.hmi.model.list.EvoListRow;
 import de.audi.atip.hmi.modelaccess.HMIModelGUI;
+import de.audi.atip.hmi.event.JoystickEvent;
+import de.audi.atip.hmi.event.KeyEvent;
 import de.audi.atip.hmi.event.ModelUpdateEvent;
+import de.audi.atip.hmi.event.WheelButtonEvent;
 import de.audi.atip.hmi.model.listener.DefaultChoiceListener;
 import de.audi.atip.hmi.view.HMIView;
 import de.audi.atip.hmi.view.IDrawerController;
@@ -31,8 +34,7 @@ import de.esolutions.hmi.widgets.audi.base.AbstractScreenWidget;
 import de.esolutions.hmi.widgets.audi.base.AbstractWidget;
 import de.esolutions.hmi.widgets.audi.base.InitializationContext;
 import de.esolutions.hmi.widgets.audi.base.widgets.AbstractWidgetController;
-import de.esolutions.hmi.widgets.audi.evo.PropertyObject;
-import de.esolutions.hmi.widgets.audi.evo.high.widgets.AbstractRendererHigh;
+import de.esolutions.hmi.widgets.audi.evo.PropertyObject;import de.esolutions.hmi.widgets.audi.evo.high.widgets.AbstractRendererHigh;
 import de.esolutions.hmi.widgets.audi.evo.high.widgets.CompositeRendererHigh;
 import de.esolutions.hmi.widgets.audi.evo.widgets.DrawerController;
 import de.esolutions.hmi.widgets.audi.evo.widgets.LabelController;
@@ -95,7 +97,7 @@ public final class CarPlayConfigUi {
         2500915, 2500916, 2500917, 2500918, 2500919,
         2500920, 2500921, 2500922, 2500923, 2500924,
         2500925, 2500926, 2500927, 2500928, 2500929,
-        2500930, 2500931, 2500932
+        2500930, 2500931, 2500932, 2500933
     };
     private static final int MODEL_COUNT = MODELS.length;
 
@@ -112,12 +114,12 @@ public final class CarPlayConfigUi {
         "切换会停止当前仪表显示；完整重启后生效。",
 
         "导航地图转向卡",
-        "显示或隐藏 CarPlay 导航地图转向卡；重连一次 CarPlay 后生效。",
+        "显示或隐藏 CarPlay 导航地图转向卡；更改后第二屏会自动重启一次（约 2-3 秒），若卡片仍未变化请重连一次 CarPlay。",
         "转向卡位置",
         "左",
         "右",
         "上",
-        "选择导航地图转向卡的位置；重连一次 CarPlay 后生效。",
+        "选择导航地图转向卡的位置；更改后第二屏会自动重启一次（约 2-3 秒），若卡片仍未移动请重连一次 CarPlay。",
 
         "第二屏分辨率",
         "1440x455（默认）",
@@ -213,7 +215,30 @@ public final class CarPlayConfigUi {
         "自定义 RGI 经典小地图 Y（0-360）",
         "自定义 RGI 运动小地图 X（0-1200）",
         "自定义 RGI 运动小地图 Y（0-360）",
-        "旋转旋钮调整卡片位置；X=576 为水平居中；停止后自动应用。"
+        "旋转旋钮调整卡片位置；X=576 为水平居中；停止后自动应用。",
+
+        "自定义 RGI 样式",
+        "自动（排序第一个包）",
+        "灵动卡片（glass-motion）",
+        "磨砂卡片（glass-card）",
+        "藏青导航（navy-motion）",
+        "碳黑琥珀（onyx-motion）",
+        "精致导航（refined-motion）",
+        "选择仪表 RGI 卡片样式；切换会重启一次 RGI 渲染器（闪一下）。",
+
+        "60%", "80%", "100%", "120%", "150%", "200%",
+        "左 0", "149", "300", "居中 576", "800", "右 1050",
+        "0", "21", "60", "120", "180", "240", "300",
+
+        "0", "50", "100", "150", "200", "250", "300", "350",
+        "400", "450", "500", "550", "600", "650", "700", "750",
+        "800", "850", "900", "950", "1000", "1050", "1100", "1150",
+        "1200",
+        "0", "20", "40", "60", "80", "100", "120",
+        "140", "160", "180", "200", "220", "240", "260", "280",
+        "300", "320", "340", "360",        "60%", "70%", "80%", "90%",
+        "100%", "110%", "120%", "130%", "140%", "150%", "160%", "170%",
+        "180%", "190%", "200%"
     };
 
     private static final String[] FALLBACK3_TEXTS = new String[]{
@@ -265,6 +290,7 @@ public final class CarPlayConfigUi {
     private static final int IDX_RGI_Y_CLASSIC_SMALL = 30;
     private static final int IDX_RGI_X_SPORT_SMALL = 31;
     private static final int IDX_RGI_Y_SPORT_SMALL = 32;
+    private static final int IDX_RGI_STYLE = 33;
 
     private static final String[] RESOLUTIONS = new String[]{
         "1440x455", "1920x607", "1280x404", "1152x364", "720x228", "1840x581"
@@ -284,6 +310,89 @@ public final class CarPlayConfigUi {
     private static final String[] CUSTOM_PACK_VALUES = new String[]{
         "auto", "off"
     };
+    private static final String[] RGI_STYLE_VALUES = new String[]{
+        "auto", "glass-motion", "glass-card", "navy-motion", "onyx-motion",
+        "refined-motion"
+    };
+
+    /*
+     * Preset ladders replace the old rotary rows. A range row on this HMI must
+     * swallow the wheel to change its value, which traps the selection; choice
+     * rows navigate and animate like stock settings instead.
+     */
+    private static final int[] PCT_PRESETS = {0, 20, 40, 50, 60, 80, 100};
+    private static final int[] SCALE_PRESETS = {
+        60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170,
+        180, 190, 200
+    };
+    private static final int[] X_PRESETS = {
+        0, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 550,
+        600, 650, 700, 750, 800, 850, 900, 950, 1000, 1050, 1100, 1150,
+        1200
+    };
+    private static final int[] Y_PRESETS = {
+        0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 220,
+        240, 260, 280, 300, 320, 340, 360
+    };
+    private static final int[] PCT_TEXT_OFF = {5, 6, 7, 8, 9, 10, 11};
+    private static final int[] SCALE_TEXT_OFF = {
+        141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152,
+        153, 154, 155
+    };
+    private static final int[] X_TEXT_OFF = {
+        97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108,
+        109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120,
+        121
+    };
+    private static final int[] Y_TEXT_OFF = {
+        122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133,
+        134, 135, 136, 137, 138, 139, 140
+    };
+
+    private static int[] presetFor(int index) {
+        if (index == IDX_OPACITY || index == IDX_CUSTOM_DAY
+                || index == IDX_CUSTOM_NIGHT) return PCT_PRESETS;
+        if (index >= IDX_SCALE_CLASSIC_BIG && index <= IDX_SCALE_SPORT_SMALL)
+            return SCALE_PRESETS;
+        if (isRgiPosIndex(index)) return (index % 2 == 1) ? X_PRESETS : Y_PRESETS;
+        return null;
+    }
+
+    private static int[] presetTextOffFor(int index) {
+        if (index == IDX_OPACITY || index == IDX_CUSTOM_DAY
+                || index == IDX_CUSTOM_NIGHT) return PCT_TEXT_OFF;
+        if (index >= IDX_SCALE_CLASSIC_BIG && index <= IDX_SCALE_SPORT_SMALL)
+            return SCALE_TEXT_OFF;
+        if (isRgiPosIndex(index)) return (index % 2 == 1) ? X_TEXT_OFF : Y_TEXT_OFF;
+        return null;
+    }
+
+    private static int presetValue(int index, int slot) {
+        int[] p = presetFor(index);
+        if (p == null) return slot;
+        if (slot < 0) slot = 0;
+        if (slot >= p.length) slot = p.length - 1;
+        return p[slot];
+    }
+
+    private static int presetSlot(int index, int actual) {
+        int[] p = presetFor(index);
+        if (p == null) return actual;
+        int best = 0;
+        int bestd = Integer.MAX_VALUE;
+        for (int i = 0; i < p.length; i++) {
+            int d = Math.abs(p[i] - actual);
+            if (d < bestd) { bestd = d; best = i; }
+        }
+        return best;
+    }
+
+    /* Values read from config/manifest are real numbers; the menu stores slots. */
+    private static void normalizePresetSlots() {
+        for (int i = 0; i < VALUES.length; i++) {
+            if (presetFor(i) != null) VALUES[i] = presetSlot(i, VALUES[i]);
+        }
+    }
     private static final String[] ALPHA_VALUES = new String[]{
         "0", "20", "40", "50", "60", "80", "100"
     };
@@ -304,7 +413,7 @@ public final class CarPlayConfigUi {
         0, 1, 0, 0, 0, 0, 0, 100, 1, 1,
         0, 20, 20, 0, 0, 0, 0, 1, 1, 0, 0,
         100, 100, 80, 80,
-        149, 21, 149, 21, 748, 61, 0, 177
+        149, 21, 149, 21, 748, 61, 0, 177, 0
     };
     private static final int[] VALUES = new int[MODEL_COUNT];
     private static final ChoiceModel[] choiceModels = new ChoiceModel[MODEL_COUNT];
@@ -476,6 +585,7 @@ public final class CarPlayConfigUi {
         } finally {
             try { if (in != null) in.close(); } catch (Throwable t) {}
         }
+        normalizePresetSlots();
         reloadRgiManifestValuesAsync();
         VALUES[IDX_MODE] = readMode();
         loaded = true;
@@ -501,6 +611,7 @@ public final class CarPlayConfigUi {
             public void run() {
                 try {
                     reloadRgiManifestValues();
+                    normalizePresetSlots();
                     showAll();
                 } catch (Throwable t) {
                     log("RGI manifest preload failed: " + t);
@@ -644,6 +755,8 @@ public final class CarPlayConfigUi {
             VALUES[IDX_BLACK_FRAME] = bool(value) ? 1 : 0;
         } else if ("rgi".equals(section) && "custom_pack".equals(key)) {
             VALUES[IDX_CUSTOM_PACK] = match(value, CUSTOM_PACK_VALUES, 0);
+        } else if ("rgi".equals(section) && "pack".equals(key)) {
+            VALUES[IDX_RGI_STYLE] = match(value, RGI_STYLE_VALUES, 0);
         } else if ("siri".equals(section) && "short_press".equals(key)) {
             VALUES[IDX_SIRI] = bool(value) ? 1 : 0;
         } else if ("startup_logo".equals(section) && "enabled".equals(key)) {
@@ -690,7 +803,10 @@ public final class CarPlayConfigUi {
 
     private static synchronized void applyValue(int index, int value) {
         int before = VALUES[index];
-        if (before == value) return;
+        if (before == value) {
+            mark("apply:same:" + index + "=" + value);
+            return;
+        }
         VALUES[index] = value;
         boolean ok;
         int statusText = TEXT_BASE + 47;
@@ -764,10 +880,12 @@ public final class CarPlayConfigUi {
         }
         if (!ok) {
             log("failed to save setting index=" + index + " value=" + value);
+            mark("apply:" + index + "=" + value + " ok=0");
             VALUES[index] = before;
             reload();
             return;
         }
+        mark("apply:" + index + "=" + value + " ok=1");
         setStatus(statusText);
         log("saved setting index=" + index + " value=" + value
             + " status=" + (statusText - TEXT_BASE));
@@ -780,7 +898,10 @@ public final class CarPlayConfigUi {
     }
 
     private static boolean isManifestSetting(int index) {
-        return index >= IDX_CUSTOM_DAY && index <= IDX_CUSTOM_LINK_BIG;
+        if (index >= IDX_CUSTOM_DAY && index <= IDX_CUSTOM_LINK_BIG) return true;
+        if (index >= IDX_SCALE_CLASSIC_BIG && index <= IDX_SCALE_SPORT_SMALL)
+            return true;
+        return isRgiPosIndex(index);
     }
 
     private static boolean isBootSetting(int index) {
@@ -788,6 +909,24 @@ public final class CarPlayConfigUi {
     }
 
     private static String[] manifestCommand(int index, int value) {
+        if (index >= IDX_SCALE_CLASSIC_BIG && index <= IDX_SCALE_SPORT_SMALL) {
+            return new String[]{
+                "/bin/sh", RGI_MENU_HELPER, "set-scale",
+                scaleLayout(index), scaleArg(presetValue(index, value))
+            };
+        }
+        if (isRgiPosIndex(index)) {
+            int base = rgiPosBase(index);
+            int x = presetValue(base, VALUES[base]);
+            int y = presetValue(base + 1, VALUES[base + 1]);
+            if (index == base) x = presetValue(index, value);
+            else y = presetValue(index, value);
+            return new String[]{
+                "/bin/sh", RGI_MENU_HELPER, "set-pos",
+                rgiPosLayout(index), String.valueOf(x), String.valueOf(y)
+            };
+        }
+        value = presetValue(index, value);
         if (index == IDX_CUSTOM_DAY || index == IDX_CUSTOM_NIGHT) {
             return new String[]{
                 "/bin/sh", RGI_MENU_HELPER, "set-alpha",
@@ -920,7 +1059,8 @@ public final class CarPlayConfigUi {
             return new String[]{"rgi", "enable", value != 0 ? "true" : "false"};
         }
         if (index == IDX_OPACITY) {
-            return new String[]{"rgi", "opacity", scaleArg(value)};
+            return new String[]{"rgi", "opacity",
+                scaleArg(presetValue(index, value))};
         }
         if (index == IDX_BLACK_FRAME) {
             return new String[]{"rgi", "black_frame", value != 0 ? "1" : "0"};
@@ -928,6 +1068,9 @@ public final class CarPlayConfigUi {
         if (index == IDX_CUSTOM_PACK) {
             return new String[]{"rgi", "custom_pack",
                 CUSTOM_PACK_VALUES[value]};
+        }
+        if (index == IDX_RGI_STYLE) {
+            return new String[]{"rgi", "pack", RGI_STYLE_VALUES[value]};
         }
         if (index == IDX_BOOT_SCREEN) {
             return new String[]{"startup_logo", "enabled",
@@ -982,10 +1125,9 @@ public final class CarPlayConfigUi {
     }
 
     private static boolean isRangeIndex(int index) {
-        return index == IDX_CUSTOM_DAY || index == IDX_CUSTOM_NIGHT
-            || index == IDX_OPACITY
-            || (index >= IDX_SCALE_CLASSIC_BIG && index <= IDX_SCALE_SPORT_SMALL)
-            || isRgiPosIndex(index);
+        // Every former range row is a preset choice row now (see presetFor), so
+        // no RangeModel is created on this screen.
+        return false;
     }
 
     private static int rangeMin(int index) {
@@ -1668,19 +1810,32 @@ public final class CarPlayConfigUi {
 
         private MenuItemController rotary(int terminal, int index, int label,
                                           int hint, int internalId) {
-            MenuItemController item = new MenuItemController();
+            int[] offs = presetTextOffFor(index);
+            if (offs != null) {
+                int[] choices = new int[offs.length];
+                for (int i = 0; i < offs.length; i++) choices[i] = TEXT2_BASE + offs[i];
+                return combo(terminal, index, label, choices, hint, internalId);
+            }
+            RangeModel range = null;
+            try {
+                HMIModel rangeModel =
+                    getFramework().getHMIService().getModel(MODELS[index]);
+                if (rangeModel instanceof RangeModel) range = (RangeModel) rangeModel;
+            } catch (Throwable t) {
+                mark("rotary:modelAttachFailed=" + t);
+            }
+            // Turn-to-adjust only while the row is in adjust mode (OK toggles it),
+            // so plain wheel turns keep moving the menu selection. A plain range
+            // key handler swallows every turn and locks the user on this row.
+            MenuItemController item = range != null
+                ? new RotaryItem(range) : new MenuItemController();
+            if (range != null) item.setModel(range);
             CompositeRendererHigh renderer = new CompositeRendererHigh(item);
             item.setRenderer(renderer);
             item.setBitmaps(COMBO_BITMAPS);
             renderer.setFonts(FontFactory.getFonts(3, terminal, getFramework()));
             item.setModelID(MODELS[index]);
-            try {
-                HMIModel rangeModel =
-                    getFramework().getHMIService().getModel(MODELS[index]);
-                if (rangeModel instanceof RangeModel) item.setModel(rangeModel);
-            } catch (Throwable t) {
-                mark("rotary:modelAttachFailed=" + t);
-            }
+            mark("rotary:adjustMode model=" + MODELS[index]);
             item.setLabelId(label);
             item.setInfolineTextIdEnabled(hint);
             item.setHasInfolineDisclaimer(false);
@@ -1690,6 +1845,65 @@ public final class CarPlayConfigUi {
             item.setType(MenuItemController.TYPE_ROTARY);
             item.setWidgetID(1);
             return item;
+        }
+
+        /* The stock ButtonModelKeyHandler treats keyCode 17 as the select/OK key. */
+        private static final int KEY_SELECT = 17;
+
+        /*
+         * Rotary row with an explicit adjust mode: OK enters adjustment, wheel
+         * turns then change the value, OK again (or BACK) leaves. Outside adjust
+         * mode every turn goes back to the menu, so the selection can still move
+         * to the other rows -- a plain range key handler swallows the wheel and
+         * traps the user on this row.
+         */
+        private static final class RotaryItem extends MenuItemController {
+            private final RangeModel model;
+            private boolean adjusting;
+
+            RotaryItem(RangeModel m) {
+                model = m;
+            }
+
+            public void keyPressed(KeyEvent e) {
+                if (e.getKeyCode() == KEY_SELECT) {
+                    adjusting = !adjusting;
+                    mark("rotary:adjust=" + (adjusting ? "on" : "off"));
+                    return;
+                }
+                // Any other key (BACK/left/right/…) leaves adjust mode first and
+                // then goes to the menu, so the touchpad d-pad can always move on.
+                adjusting = false;
+                super.keyPressed(e);
+            }
+
+            public void keyMoved(JoystickEvent e) {
+                adjusting = false;
+                super.keyMoved(e);
+            }
+
+            public void keyTurned(WheelButtonEvent e) {
+                if (!adjusting) {
+                    super.keyTurned(e);
+                    return;
+                }
+                int step = model.getStep();
+                if (step <= 0) step = 1;
+                int v = model.getValue();
+                int dir = e.getDirection();
+                if (dir == WheelButtonEvent.RIGHTTURN || dir == WheelButtonEvent.TURN_UP) {
+                    v += step;
+                } else if (dir == WheelButtonEvent.LEFTTURN
+                        || dir == WheelButtonEvent.TURN_DOWN) {
+                    v -= step;
+                } else {
+                    super.keyTurned(e);
+                    return;
+                }
+                if (v < model.getMinimum()) v = model.getMinimum();
+                if (v > model.getMaximum()) v = model.getMaximum();
+                model.setValue(v);
+            }
         }
 
         private void buildSettingsScreen(Screen screenObject, int terminal) {
@@ -1820,6 +2034,14 @@ public final class CarPlayConfigUi {
             register(screen, IDX_CUSTOM_PACK, customPackItem);
             pageMenu.addWithPosition(customPackItem, pos++);
             menuItems[IDX_CUSTOM_PACK] = customPackItem;
+
+            MenuItemController rgiStyleItem = combo(terminal, IDX_RGI_STYLE,
+                TEXT2_BASE + 70, new int[]{TEXT2_BASE + 71, TEXT2_BASE + 72,
+                    TEXT2_BASE + 73, TEXT2_BASE + 74, TEXT2_BASE + 75,
+                    TEXT2_BASE + 76}, TEXT2_BASE + 77, 2509984);
+            register(screen, IDX_RGI_STYLE, rgiStyleItem);
+            pageMenu.addWithPosition(rgiStyleItem, pos++);
+            menuItems[IDX_RGI_STYLE] = rgiStyleItem;
 
             MenuItemController customDayItem = rotary(terminal, IDX_CUSTOM_DAY,
                 TEXT2_BASE + 4, TEXT2_BASE + 12, 2509962);

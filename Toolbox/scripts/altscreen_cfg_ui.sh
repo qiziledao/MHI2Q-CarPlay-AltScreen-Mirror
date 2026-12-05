@@ -155,6 +155,12 @@ cfg_write() {
   if [ -n "$CFG_SD" ] && [ -f "$CFG_SD/config.ini" ] && cfg_put "$CFG_SD/config.ini" "$1" "$2" "$3"; then
     CFG_WROTE="sd"
   fi
+  # The in-car copy is what a late-booting SD falls back to, so a menu change
+  # must never leave it stale. Seed it from the SD copy when the installer
+  # never placed one.
+  if [ ! -f "$CFG_CAR" ] && [ -n "$CFG_SD" ] && [ -f "$CFG_SD/config.ini" ]; then
+    cp "$CFG_SD/config.ini" "$CFG_CAR" 2>/dev/null || true
+  fi
   if [ -f "$CFG_CAR" ] && cfg_put "$CFG_CAR" "$1" "$2" "$3"; then
     CFG_WROTE="${CFG_WROTE:+$CFG_WROTE,}car"
   fi
@@ -178,7 +184,10 @@ cfg_apply_hint() {
     screen.fps|rgi.*)
       echo "The native MMI page applies this change automatically."
       ;;
-    card.*|screen.resolution|screen.physical_size)
+    card.*)
+      echo "The native MMI page restarts the second screen once; reconnect CarPlay if it does not apply."
+      ;;
+    screen.resolution|screen.physical_size)
       echo "The native MMI page applies this; reconnect CarPlay once."
       ;;
     siri.*)
@@ -251,6 +260,48 @@ cfg_toggle() { # <section> <key>
   fi
 }
 
+# The native polls state/card.enabled + state/cluster-card-layout.txt every
+# 100 ms. Without card.enabled it reports "no card" whatever the position says,
+# so a position change alone never reaches the phone. Write the state files
+# straight from the values just saved, instead of hoping a later resolve reads
+# the same config.ini copy.
+cfg_sync_card_state() {
+  cfg_sd=$COCKPIT/state
+  [ -d "$cfg_sd" ] || mkdir -p "$cfg_sd" 2>/dev/null || return 0
+  cfg_en=$(cfg_bool_of "$(cfg_read card enable)")
+  cfg_pos=$(cfg_lower "$(cfg_read card position)")
+  case "$cfg_pos" in left|right|top) ;; *) cfg_pos=left ;; esac
+  if [ "$cfg_en" = 1 ]; then
+    : > "$cfg_sd/card.enabled" 2>/dev/null || true
+    cfg_en_text=on
+  else
+    rm -f "$cfg_sd/card.enabled" 2>/dev/null || true
+    cfg_en_text=off
+  fi
+  if printf 'enable=%s\nposition=%s\neof=1\n' "$cfg_en_text" "$cfg_pos" > "$cfg_sd/card.conf.new" 2>/dev/null &&
+     cat "$cfg_sd/card.conf.new" > "$cfg_sd/card.conf" 2>/dev/null; then
+    rm -f "$cfg_sd/card.conf.new" 2>/dev/null
+  fi
+  if printf '%s\n' "$cfg_pos" > "$cfg_sd/cluster-card-layout.txt.new" 2>/dev/null; then
+    mv -f "$cfg_sd/cluster-card-layout.txt.new" "$cfg_sd/cluster-card-layout.txt" 2>/dev/null || true
+  fi
+  echo "CARD_STATE sync enable=$cfg_en_text position=$cfg_pos"
+}
+
+# The chosen RGI style is mirrored into the runtime state dir: altscreen_config
+# prefers that file over config.ini, so a stale SD copy cannot pin the style to
+# the first folder while the menu shows a different one.
+cfg_sync_rgi_pack() {
+  cfg_st=$COCKPIT/state
+  [ -d "$cfg_st" ] || mkdir -p "$cfg_st" 2>/dev/null || return 0
+  cfg_v=$(cfg_read rgi pack)
+  [ -n "$cfg_v" ] || return 0
+  if printf '%s\n' "$cfg_v" > "$cfg_st/rgi-pack.want.new" 2>/dev/null; then
+    mv -f "$cfg_st/rgi-pack.want.new" "$cfg_st/rgi-pack.want" 2>/dev/null || true
+  fi
+  echo "RGI_PACK_WANT=$cfg_v"
+}
+
 cfg_cycle_key() { # <section> <key> <values...>
   cfg_sec=$1; cfg_key=$2; shift 2
   cfg_cur=$(cfg_read "$cfg_sec" "$cfg_key")
@@ -258,6 +309,12 @@ cfg_cycle_key() { # <section> <key> <values...>
   if cfg_write "$cfg_sec" "$cfg_key" "$cfg_new"; then
     echo "$cfg_sec.$cfg_key = $cfg_new  ($CFG_WROTE)"
     cfg_apply_hint "$cfg_sec" "$cfg_key"
+    # Keep these as if-blocks: a trailing `cond && cmd` would make the whole
+    # function return 1 whenever the condition is false, so the caller would
+    # treat a successful write as a failure and skip the hot apply.
+    if [ "$cfg_sec" = card ]; then cfg_sync_card_state; fi
+    if [ "$cfg_sec" = rgi ] && [ "$cfg_key" = pack ]; then cfg_sync_rgi_pack; fi
+    return 0
   else
     echo "FAILED: config.ini is not writable"
     return 1
@@ -269,6 +326,9 @@ cfg_set_key() { # <section> <key> <value>
   if cfg_write "$cfg_sec" "$cfg_key" "$cfg_val"; then
     echo "$cfg_sec.$cfg_key = $cfg_val  ($CFG_WROTE)"
     cfg_apply_hint "$cfg_sec" "$cfg_key"
+    if [ "$cfg_sec" = card ]; then cfg_sync_card_state; fi
+    if [ "$cfg_sec" = rgi ] && [ "$cfg_key" = pack ]; then cfg_sync_rgi_pack; fi
+    return 0
   else
     echo "FAILED: config.ini is not writable"
     return 1
@@ -292,7 +352,8 @@ cfg_reset() {
   [ "$cfg_ok" = 1 ] || { echo "FAILED: config.ini is not writable"; return 1; }
   echo "All twelve values are back at their defaults."
   echo "The native MMI page applies FPS and RGI automatically."
-  echo "Card/resolution/physical-size still need one CarPlay reconnect."
+  echo "Card on/off and position restart the second screen once to apply."
+  echo "Resolution/physical-size still need one CarPlay reconnect."
   echo "The Siri default will take effect after an HMI restart."
 }
 

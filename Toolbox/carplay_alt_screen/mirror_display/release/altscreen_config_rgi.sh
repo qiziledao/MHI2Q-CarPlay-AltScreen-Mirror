@@ -17,38 +17,65 @@
 # enabled is not off and whose format is 1 or 2.
 cfg_depends_rgi=""
 
+# Prints "<dir>|<format>" for one pack directory, or nothing when the pack is
+# skipped (reason on stderr).
+cfg_rgi_pack_info() {
+  rgi_name=$1
+  case "$rgi_name" in ''|.*|tools) return 0 ;; esac
+  rgi_dir="$RGI_DIR/$rgi_name"
+  [ -d "$rgi_dir" ] && [ -f "$rgi_dir/manifest.ini" ] || return 0
+  rgi_out="$RGI_PUBLISH_DIR/$rgi_name"
+  rgi_info=$(awk '
+    BEGIN { sec = ""; en = 1; fmt = 0 }
+    {
+      line = $0
+      sub(/\r$/, "", line); sub(/^[ \t]+/, "", line); sub(/[ \t]+$/, "", line)
+      if (line == "" || substr(line, 1, 1) == ";" || substr(line, 1, 1) == "#") next
+      if (substr(line, 1, 1) == "[") { sec = tolower(substr(line, 2)); sub(/\].*$/, "", sec); next }
+      if (sec != "pack") next
+      eq = index(line, "="); if (eq == 0) next
+      k = tolower(substr(line, 1, eq - 1)); sub(/[ \t]+$/, "", k)
+      v = tolower(substr(line, eq + 1)); sub(/^[ \t]+/, "", v)
+      if (k == "enabled" && (v == "0" || v == "false" || v == "off" || v == "no")) en = 0
+      else if (k == "enabled" && (v == "1" || v == "true" || v == "on" || v == "yes")) en = 1
+      else if (k == "format") fmt = v + 0
+    }
+    END { print en, fmt }' "$rgi_dir/manifest.ini" 2>/dev/null)
+  set -- $rgi_info
+  if [ "${1:-1}" != 1 ]; then echo "CONFIG_RGI_PACK skip=$rgi_name reason=disabled" >&2; return 0; fi
+  case "${2:-0}" in
+    1|2) printf '%s|%s\n' "$rgi_out" "$2" ;;
+    *) echo "CONFIG_RGI_PACK skip=$rgi_name reason=format_${2:-0}" >&2 ;;
+  esac
+}
+
 # Prints "<dir>|<format>" of the chosen pack; nothing when there is none.
 cfg_rgi_pick_pack() {
   [ -d "$RGI_DIR" ] || return 0
+  # [rgi] pack names a style explicitly; "auto" (or empty) keeps the old
+  # sorted-first rule. A named pack that is missing or disabled falls back to
+  # that rule instead of silently dropping RGI. The in-car override file written
+  # by the menu wins over config.ini, so a stale SD copy cannot pin the style.
+  rgi_want=$(cat "$STATE_DIR/rgi-pack.want" 2>/dev/null || true)
+  [ -n "$rgi_want" ] || rgi_want=$(cfg_ini rgi pack)
+  rgi_want=$(cfg_lower "$rgi_want")
+  case "$rgi_want" in ''|auto|first) rgi_want="" ;; esac
+  if [ -n "$rgi_want" ]; then
+    rgi_pick=$(cfg_rgi_pack_info "$rgi_want")
+    if [ -n "$rgi_pick" ]; then
+      printf '%s\n' "$rgi_pick"
+      return 0
+    fi
+    echo "CONFIG_RGI_PACK fallback=first reason=wanted_unusable_$rgi_want" >&2
+  fi
   for rgi_entry in "$RGI_DIR"/*; do
     [ -e "$rgi_entry" ] && printf '%s\n' "${rgi_entry##*/}"
   done | LC_ALL=C sort | while IFS= read -r rgi_name; do
-    case "$rgi_name" in ''|.*|tools) continue ;; esac
-    rgi_dir="$RGI_DIR/$rgi_name"
-    [ -d "$rgi_dir" ] && [ -f "$rgi_dir/manifest.ini" ] || continue
-    rgi_out="$RGI_PUBLISH_DIR/$rgi_name"
-    rgi_info=$(awk '
-      BEGIN { sec = ""; en = 1; fmt = 0 }
-      {
-        line = $0
-        sub(/\r$/, "", line); sub(/^[ \t]+/, "", line); sub(/[ \t]+$/, "", line)
-        if (line == "" || substr(line, 1, 1) == ";" || substr(line, 1, 1) == "#") next
-        if (substr(line, 1, 1) == "[") { sec = tolower(substr(line, 2)); sub(/\].*$/, "", sec); next }
-        if (sec != "pack") next
-        eq = index(line, "="); if (eq == 0) next
-        k = tolower(substr(line, 1, eq - 1)); sub(/[ \t]+$/, "", k)
-        v = tolower(substr(line, eq + 1)); sub(/^[ \t]+/, "", v)
-        if (k == "enabled" && (v == "0" || v == "false" || v == "off" || v == "no")) en = 0
-        else if (k == "enabled" && (v == "1" || v == "true" || v == "on" || v == "yes")) en = 1
-        else if (k == "format") fmt = v + 0
-      }
-      END { print en, fmt }' "$rgi_dir/manifest.ini" 2>/dev/null)
-    set -- $rgi_info
-    if [ "${1:-1}" != 1 ]; then echo "CONFIG_RGI_PACK skip=$rgi_name reason=disabled" >&2; continue; fi
-    case "${2:-0}" in
-      1|2) printf '%s|%s\n' "$rgi_out" "$2"; exit 0 ;;
-      *) echo "CONFIG_RGI_PACK skip=$rgi_name reason=format_${2:-0}" >&2 ;;
-    esac
+    rgi_pick=$(cfg_rgi_pack_info "$rgi_name")
+    if [ -n "$rgi_pick" ]; then
+      printf '%s\n' "$rgi_pick"
+      exit 0
+    fi
   done
 }
 

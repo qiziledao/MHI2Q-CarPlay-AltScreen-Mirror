@@ -1176,7 +1176,7 @@ else
     bad "named FPS apply restarted the second screen or omitted reconnect"
 fi
 
-begin_case "Named card setting applies in the current CarPlay session"
+begin_case "Named card setting never restarts the second screen"
 prepare_apply_case
 write_states "$state" 30 1440x455 200x75 on left on 1.0 1 off
 write_states "$next" 30 1440x455 200x75 off right on 1.0 1 off
@@ -1187,11 +1187,11 @@ TEST_STATE="$state" TEST_NEXT_DIR="$next" \
 card_named_rc=$?
 if [ "$card_named_rc" -eq 0 ] &&
    assert_contains "$output" "Second screen runner restarted: NO" &&
-   assert_contains "$output" "carplay_reconnect_required=NO" &&
+   assert_contains "$output" "carplay_reconnect_required=YES" &&
    assert_not_contains "$output" "Stop current direct-display runtime"; then
     ok
 else
-    bad "named card apply restarted the second screen or required reconnect"
+    bad "named card apply restarted the second screen"
 fi
 
 begin_case "Card state syncs native same-session files"
@@ -1213,7 +1213,50 @@ else
     bad "native card state files were not synchronized for same-session apply"
 fi
 
-begin_case "Card-position change requires CarPlay reconnect only"
+begin_case "Config UI write exits 0 for every section"
+cfg_ui_dir="$case_dir/cfgui"
+mkdir -p "$cfg_ui_dir/sd" "$cfg_ui_dir/car"
+cp "$PACKAGE/config.ini" "$cfg_ui_dir/sd/config.ini"
+cp "$PACKAGE/config.ini" "$cfg_ui_dir/car/config.ini"
+cfg_ui_rc=0
+for kv in "rgi opacity 0.500" "rgi black_frame 0" "screen fps 30" "card position left" "rgi pack glass-card"; do
+    set -- $kv
+    ALT111_COCKPIT_DIR="$cfg_ui_dir/car" ALT111_SD_ROOTS="$cfg_ui_dir/sd" \
+    ALT111_MIRROR_TMP_ROOT="$cfg_ui_dir" \
+        /bin/sh "$PACKAGE/Toolbox/scripts/altscreen_cfg_ui.sh" cycle "$1" "$2" "$3" \
+        > "$cfg_ui_dir/out.txt" 2>&1 || cfg_ui_rc=1
+done
+if [ "$cfg_ui_rc" -eq 0 ] &&
+   assert_contains "$cfg_ui_dir/car/config.ini" "opacity = 0.500"; then
+    ok
+else
+    bad "a successful config write returned non-zero (menu skips the hot apply)"
+fi
+
+begin_case "RGI pack copy skips AppleDouble files and previews"
+rgi_copy="$case_dir/rgi-copy"
+mkdir -p "$rgi_copy/sd/a/preview" "$rgi_copy/sd/b" "$rgi_copy/car"
+printf '[pack]\nformat = 2\n' > "$rgi_copy/sd/a/manifest.ini"
+: > "$rgi_copy/sd/a/font.bin"
+: > "$rgi_copy/sd/a/._manifest.ini"
+: > "$rgi_copy/sd/a/preview/shot.png"
+printf '[pack]\nformat = 2\n' > "$rgi_copy/sd/b/manifest.ini"
+: > "$rgi_copy/sd/b/font.bin"
+CPV6_RGI_COPY_TESTING=1 /bin/sh "$PACKAGE/Toolbox/scripts/carplay_rgi_pack_copy.sh" \
+    "$rgi_copy/sd" "$rgi_copy/car" > "$rgi_copy/out.txt" 2>&1
+rgi_copy_rc=$?
+if [ "$rgi_copy_rc" -eq 0 ] &&
+   assert_contains "$rgi_copy/out.txt" "RGI_PACK_COPY=2" &&
+   [ -f "$rgi_copy/car/a/manifest.ini" ] &&
+   [ -f "$rgi_copy/car/b/font.bin" ] &&
+   [ ! -e "$rgi_copy/car/a/._manifest.ini" ] &&
+   [ ! -d "$rgi_copy/car/a/preview" ]; then
+    ok
+else
+    bad "pack copy failed or copied macOS metadata/preview folders"
+fi
+
+begin_case "Card-position change needs one CarPlay reconnect"
 prepare_apply_case
 write_states "$next" 30 1440x455 200x75 on right off 1.0 1 off
 run_apply_case 0 0
@@ -1223,7 +1266,7 @@ if [ "$apply_rc" -eq 0 ] &&
    assert_contains "$output" "hmi_restart_required=NO"; then
     ok
 else
-    bad "expected reconnect without HMI restart"
+    bad "expected reconnect (iPhone applies maneuverLayout only at session start)"
 fi
 
 begin_case "Resolution and physical-size changes require reconnect"
@@ -1307,7 +1350,7 @@ if command -v javac >/dev/null 2>&1 &&
        > "$case_dir/menu-bank-test.txt" 2>&1 &&
    java -cp "$menu_test_dir:$menu_stock:$menu_jar" UiContractTest \
        > "$case_dir/menu-ui-test.txt" 2>&1 &&
-   assert_contains "$case_dir/menu-bank-test.txt" "MENU_BANK=PASS ids=33 v6=33" &&
+   assert_contains "$case_dir/menu-bank-test.txt" "MENU_BANK=PASS ids=34 v6=34" &&
    assert_contains "$case_dir/menu-ui-test.txt" "UI_CONTRACT=PASS texts=50"; then
     menu_test_ok=1
 fi
