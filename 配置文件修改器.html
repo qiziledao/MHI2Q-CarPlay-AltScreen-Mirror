@@ -251,10 +251,43 @@ pre .h { color:var(--mute); }
           <div class="inrow" id="packFmtRow"><span class="seg" id="packFmt"><button data-v="1">格式 1（原车黑框里）</button><button data-v="2">格式 2（磨砂卡片）</button></span></div>
           <div class="help">这不是 config.ini 里的选项，看的是 SD 卡 RGI 文件夹里有没有包（选 SD 卡根目录时会自动检测）。<b>有自定义包时，上面三项全部不起作用</b>，外观由包自己决定。整个删掉 RGI 文件夹，或者清空里面的包，重启后都会回到按上面的 [rgi] 设置。</div>
         </div>
+        <div class="field">
+          <div class="lbl">样式选择 <code>pack</code> <span class="badge" id="bPack"></span></div>
+          <div class="inrow"><span class="seg" id="rgiPack"><button data-v="auto">自动</button><button data-v="glass-motion">灵动</button><button data-v="glass-card">磨砂</button><button data-v="navy-motion">藏青</button><button data-v="onyx-motion">碳黑</button><button data-v="refined-motion">精致</button></span></div>
+          <div class="raw" id="rPack"></div>
+          <div class="help">优先加载的 RGI 包，MMI 菜单「自定义 RGI 样式」写的就是这一项。指定的包不存在时自动退回 auto（按排序第一个有效包）。</div>
+        </div>
+        <div class="field">
+          <div class="lbl">切换样式时跳过渲染器重启 <code>live_style</code> <span class="badge" id="bLiveStyle"></span></div>
+          <div class="inrow"><label class="switch"><input type="checkbox" id="liveStyle"><span></span></label><span id="liveStyleTxt"></span></div>
+          <div class="raw" id="rLiveStyle"></div>
+          <div class="help">开启：切换样式只写状态，不重启 RGI 渲染器（无闪烁，依赖渲染器自身轮询）。关闭：重启一次渲染器，一定生效。</div>
+        </div>
+
       </div>
       <div class="prev">
         <div id="rgiSvg"></div>
         <div class="cap" id="rgiCap"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel sec" id="secLogo">
+    <h2>第二屏开机动画 <span class="tag">[startup_logo]</span></h2>
+    <div class="body">
+      <div class="ctrls">
+        <div class="field">
+          <div class="lbl">播放开机动画 <code>enabled</code> <span class="badge" id="bLogoOn"></span></div>
+          <div class="inrow"><label class="switch"><input type="checkbox" id="logoOn"><span></span></label><span id="logoOnTxt"></span></div>
+          <div class="raw" id="rLogoOn"></div>
+          <div class="help">关闭后第二屏启动直接显示 CarPlay，不播放动画。</div>
+        </div>
+        <div class="field">
+          <div class="lbl">动画选择 <code>animation</code> <span class="badge" id="bLogoAnim"></span></div>
+          <div class="inrow"><span class="seg" id="logoAnim"><button data-v="audi">Audi 四环</button><button data-v="tech">科技风·网格</button><button data-v="stock">原厂</button></span></div>
+          <div class="raw" id="rLogoAnim"></div>
+          <div class="help">与 MMI 菜单「第二屏动画选择」是同一项。科技风需要 V6.2 及以上的变体二进制；读不懂的值按 audi 处理。</div>
+        </div>
       </div>
     </div>
   </section>
@@ -368,7 +401,8 @@ pre .h { color:var(--mute); }
 ; 都在本文件里设置，按功能分成 [card] [screen] [rgi] [siri] 四节，互不影响。
 ; RGI 自定义转向卡片包不在本文件配置：把按我们规范做好的 RGI 包放到 SD 卡的
 ; RGI 文件夹里，程序会自动扫描并加载（规范见 RGI/ 文件夹）。检测到自定义 RGI
-; 包时 RGI 永远启用，下面 [rgi] 一节的所有设置都被忽略，以 RGI 包为准。
+; 包时默认启用，下面内置箭头设置被忽略，以 RGI 包为准。custom_pack=off 可明确
+; 关闭自定义包并回退到下面的内置箭头设置。
 ;
 ; 本文件和 RGI 包一样是「用户可编辑」的数据，不在任何完整性 / 加密校验范围内
 ; （每次开机按原样复制到车机，不做哈希比对）。改坏了也不会导致安装失败，加载器
@@ -381,6 +415,14 @@ pre .h { color:var(--mute); }
 ; 生效方式：INSTALL 时把 SD 卡根目录的本文件复制进车机；之后每次开机都会等待
 ; SD 卡（最多 60 秒）并重新复制、解析。开机时 SD 卡不在，就沿用车机里上一次
 ; 的副本。
+;
+; V6.2 图形化设置：
+;   常规配置在 MMI 的「连接管理器 > 选项 > 关于 Apple CarPlay」中修改。
+;   - 帧率、RGI 开关/透明度/黑框：保存后自动重启第二屏 runtime，无需整车重启。
+;   - 卡片、分辨率、物理尺寸：保存后重新连接一次 CarPlay。
+;   - Siri 短按：仍属于 HMI 配置，需要 HMI/车机重启后生效。
+;   - CarPlay 直显 / MMI Mirror 模式切换：仍需 HMI 重启。
+; 绿色菜单只保留安装/更新和卸载/恢复原厂，不再提供配置修改入口。
 ;
 ; 兼容旧版：V4.0 的写法 [second_screen] 里的 card、card_position、resolution、
 ; fps、physical_size 仍然有效；同一项新旧写法都写了时以新写法为准。
@@ -400,7 +442,17 @@ enable = true
 ; 卡片位置（仅 enable = true 时有效）。
 ;   接受：left / right / top （字符串；无法识别时按 left 处理）
 ;   默认：left
-position = left
+position = right
+
+; ---- 卡片设置即时生效（实验，默认开启） ----------------------------------
+; on ：改动上面的开关/位置后，自动重启一次第二屏（黑 2–3 秒并播一次开机动画），
+;      尝试让 iPhone 重建仪表界面并套用新设置。
+; off：只写状态并提示"重连一次 CarPlay 生效"。
+; 说明：iOS 只在新建会话时按 maneuverLayout 排版；重启第二屏是否足以让手机
+;      重排版需实车验证。若无效，把此项改 false 即可恢复"重连"提示。
+;   接受：true / false （布尔）
+;   默认：true（开启）
+live_restart = off
 
 
 [screen]
@@ -420,14 +472,14 @@ position = left
 ;   画面大到一帧装不进解码共享内存（目前约 1920x607 以上）时，程序自动降到能装下
 ;   的最大值，并在日志里记 result=capped_frame_slot。
 ;   默认：1440x455（1 倍，和以前完全一样）
-resolution = 1440x455
+resolution = 1840x581
 
 ; ---- 帧率 ----------------------------------------------------------------
 ; 第二屏镜像的目标帧率。
 ;   接受：5 - 60（整数；超出范围自动夹到边界；60 表示不限制）
 ;   格式：整数
 ;   默认：30
-fps = 30
+fps = 55
 
 ; ---- 物理屏幕大小 --------------------------------------------------------
 ; 仪表第二屏显示区的物理尺寸，用于地图比例换算。
@@ -449,13 +501,32 @@ physical_size = 200x75
 
 ; ---- 自定义 RGI 包 -------------------------------------------------------
 ; auto：按 SD 卡 RGI/ 目录自动检测并加载第一个有效包（默认）。
-; off ：忽略自定义包，使用内置 RGI 设置；包仍保留。
+; off ：忽略自定义包，使用下面的内置 RGI 箭头设置。包仍保留，改成 auto
+;       即可恢复。
+;   接受：auto / off
 custom_pack = auto
+
+; ---- RGI 样式选择 --------------------------------------------------------
+; auto：仍按上面的规则加载排序第一个有效包。
+; 指定包名：优先加载该包，例如 glass-motion（灵动卡片）或 glass-card
+;           （磨砂卡片）。指定的包不存在或被禁用时自动退回 auto 规则。
+;   接受：auto / glass-motion / glass-card / navy-motion / onyx-motion /
+;         refined-motion（也可写其它 RGI/ 下的目录名）
+;   默认：auto
+pack = auto
+
+; ---- 切换样式不重启渲染器（实验，默认关闭） ------------------------------
+; true：切换上面的样式时不重启 RGI 渲染器，只更新 state/rgi.conf，交给
+;       渲染器自己的轮询去换图（若它确实轮询，切换将没有闪烁）。
+; false：切换样式后重启一次 RGI 渲染器（闪一下，但一定生效）。
+;   接受：true / false （布尔）
+;   默认：false（关闭）
+live_style = false
 
 ; ---- RGI 转向箭头开关 ----------------------------------------------------
 ; 是否在仪表上显示 RGI 转向箭头（含车道引导、到下一转向的距离）。
 ; 关闭时仪表底部信息栏仍显示路名和到达时间。
-; custom_pack=auto 且检测到自定义 RGI 包时，此项不起作用。
+; 检测到自定义 RGI 包时永远启用，此项不起作用。
 ;   接受：true / false （布尔）
 ;   默认：false（关闭）
 enable = false
@@ -493,6 +564,30 @@ black_frame = 1
 ;   接受：true / false （布尔）
 ;   默认：true（开启）
 short_press = true
+
+[startup_logo]
+
+; ---- 第二屏开机动画 ------------------------------------------------------
+; true：CarPlay 第二屏启动时播放所选动画。
+; false：跳过第二屏开机动画，直接显示 CarPlay 画面。
+enabled = true
+
+; 可选：audi / stock
+; audi：Audi 四环“未来已来”动画（默认）。
+; stock：原厂第二屏开机动画。
+animation = audi
+
+[startup_voice]
+
+; ---- 第二屏开机语音 ------------------------------------------------------
+; off    ：关闭（默认）
+; sq5    ：播放提供的 SQ5 视频原声（只保留前 6.8 秒）
+; custom ：播放自定义文本生成的 Tingting 女声
+;
+; 自定义文本：欢迎使用 CarPlay，祝您一路平安。
+; 女声：Tingting，16 kHz 单声道，约 3.2 秒。
+mode = off
+
 </script>
 <script>
 "use strict";
@@ -624,6 +719,9 @@ function evaluate(p, pack) {
   { /* rgi */
     const bad = [];
     const en = iniGet(p, "rgi", "enable"), fr = iniGet(p, "rgi", "black_frame"), op = iniGet(p, "rgi", "opacity");
+    const pk = iniGet(p, "rgi", "pack"), lsv = iniGet(p, "rgi", "live_style");
+    let packName = lowerA(pk.v); if (!packName) packName = "auto";
+    const lsb = cfgBool(lsv.v, 0);
     const eb = cfgBool(en.v, 0); if (eb.bad) bad.push("enable");
     const fb = cfgBool(fr.v, 1); if (fb.bad) bad.push("black_frame");
     let opv = cfgOpacity(op.v);
@@ -632,12 +730,20 @@ function evaluate(p, pack) {
     if (pack.on) { why = "custom_pack"; if (pack.fmt === 2) { mode = "pack_glass"; kdk = "hide"; } else { mode = "pack_kdk"; kdk = "show"; } }
     else if (eb.v === 1) { why = "config_enable"; if (fb.v === 1) { mode = "builtin"; kdk = "show"; } else { mode = "builtin_noframe"; kdk = "hide"; } }
     else { why = "config_off"; mode = "off"; kdk = "hide"; }
-    r.rgi = { mode, why, kdk, opacity: opv, enable: eb.v, frame: fb.v, raw: { enable: en, black_frame: fr, opacity: op }, bad, pack };
+    r.rgi = { mode, why, kdk, opacity: opv, enable: eb.v, frame: fb.v, raw: { enable: en, black_frame: fr, opacity: op, pack: pk, live_style: lsv }, bad, pack, packName, liveStyle: lsb.v ? "on" : "off" };
   }
   { /* siri */
     const s = iniGet(p, "siri", "short_press");
     const b = cfgBool(s.v, 1);
     r.siri = { short_press: b.v ? "on" : "off", raw: s, bad: b.bad ? "short_press" : "" };
+  }
+  { /* startup_logo */
+    const en = iniGet(p, "startup_logo", "enabled"), an = iniGet(p, "startup_logo", "animation");
+    const eb = cfgBool(en.v, 1);
+    let anim = lowerA(an.v);
+    const animBad = anim !== "" && anim !== "audi" && anim !== "tech" && anim !== "stock";
+    if (anim === "" || animBad) anim = "audi";
+    r.logo = { enabled: eb.v ? "on" : "off", animation: anim, raw: { enabled: en, animation: an }, bad: eb.bad ? "enabled" : "", animBad };
   }
   return r;
 }
@@ -1270,6 +1376,19 @@ function render() {
   $("cardEnableTxt").textContent = R.card.enable === "on" ? "开启" : "关闭";
   BADGE($("bCardEnable"), "车机：enable=" + R.card.enable + (R.card.badEnable ? "（读不懂，按默认）" : ""), R.card.badEnable ? "bad" : "");
   rawNote($("rCardEnable"), R.card.raw.enable, R.card.badEnable ? "<b style='color:var(--bad)'>读不懂，按默认开启</b>" : "");
+  setSeg("rgiPack", R.rgi.packName);
+  BADGE($("bPack"), "车机：pack=" + R.rgi.packName, "");
+  rawNote($("rPack"), R.rgi.raw.pack);
+  $("liveStyle").checked = R.rgi.liveStyle === "on";
+  $("liveStyleTxt").textContent = R.rgi.liveStyle === "on" ? "跳过重启" : "重启渲染器";
+  rawNote($("rLiveStyle"), R.rgi.raw.live_style);
+  $("logoOn").checked = R.logo.enabled === "on";
+  $("logoOnTxt").textContent = R.logo.enabled === "on" ? "播放" : "关闭";
+  BADGE($("bLogoOn"), "车机：enabled=" + R.logo.enabled, "");
+  rawNote($("rLogoOn"), R.logo.raw.enabled);
+  setSeg("logoAnim", R.logo.animation);
+  BADGE($("bLogoAnim"), "车机：animation=" + R.logo.animation + (R.logo.animBad ? "（读不懂，按 audi）" : ""), R.logo.animBad ? "bad" : "");
+  rawNote($("rLogoAnim"), R.logo.raw.animation);
   setSeg("cardPos", R.card.position);
   for (const b of $("cardPos").querySelectorAll("button")) b.disabled = R.card.enable !== "on";
   BADGE($("bCardPos"), "车机：position=" + R.card.position + (R.card.badPos ? "（读不懂，按 left）" : ""), R.card.badPos ? "bad" : "");
@@ -1572,6 +1691,10 @@ function setEdit(sec, key, val, delay) {
   scheduleSave(delay == null ? 150 : delay);
 }
 $("cardEnable").onchange = (e) => setEdit("card", "enable", e.target.checked ? "true" : "false");
+$("rgiPack").onclick = (e) => { const v = e.target.dataset && e.target.dataset.v; if (v) setEdit("rgi", "pack", v); };
+$("liveStyle").onchange = (e) => setEdit("rgi", "live_style", e.target.checked ? "true" : "false");
+$("logoOn").onchange = (e) => setEdit("startup_logo", "enabled", e.target.checked ? "true" : "false");
+$("logoAnim").onclick = (e) => { const v = e.target.dataset && e.target.dataset.v; if (v) setEdit("startup_logo", "animation", v); };
 $("cardPos").onclick = (e) => { const v = e.target.dataset && e.target.dataset.v; if (v) setEdit("card", "position", v); };
 $("pvView").onclick = (e) => { const v = e.target.dataset && e.target.dataset.v; if (v) { pv.view = v; setSeg("pvView", v); render(); } };
 $("pvLayout").onclick = (e) => { const v = e.target.dataset && e.target.dataset.v; if (v) { pv.layout = v; setSeg("pvLayout", v); render(); } };
