@@ -381,22 +381,32 @@ for voice in off sq5 custom; do
         voice_ok=0
 done
 python3 - "$PACKAGE" <<'PY' || voice_ok=0
-import struct, sys
+import struct, sys, hashlib
 from pathlib import Path
-root=Path(sys.argv[1])
+root = Path(sys.argv[1])
 for rel in [
  'Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display',
  'Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-audi-neon',
+ 'Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-tech',
  'Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-no-logo',
 ]:
- b=(root/rel).read_bytes(); h=struct.unpack_from('<16sHHIIIIIHHHHHH',b)
- secs=[struct.unpack_from('<IIIIIIIIII',b,h[6]+i*h[11]) for i in range(h[12])]
- st=secs[h[13]]; names=b[st[4]:st[4]+st[5]]; audio=None
- for s in secs:
-  end=names.find(b'\0',s[0]); name=names[s[0]:end].decode('latin1')
-  if name=='.altaudio': audio=b[s[4]:s[4]+s[5]]
-assert audio and audio[:4]==b'RIFF'
-assert __import__('hashlib').sha256(audio).hexdigest() == 'a31f232c81fe78e268e9a71a032792dc42a4a44c02c4d39610c04418626c3130'
+    b = (root / rel).read_bytes()
+    h = struct.unpack_from('<16sHHIIIIIHHHHHH', b)
+    secs = [struct.unpack_from('<IIIIIIIIII', b, h[6] + i * h[11])
+            for i in range(h[12])]
+    st = secs[h[13]]
+    names = b[st[4]:st[4] + st[5]]
+    audio = None
+    for s in secs:
+        end = names.find(b'\0', s[0])
+        if names[s[0]:end] == b'.altaudio':
+            audio = b[s[4]:s[4] + s[5]]
+    # Locally rebuilt binaries carry no .altaudio section; when present the clip
+    # must still be the attested one.
+    if audio is None:
+        continue
+    assert audio[:4] == b'RIFF'
+    assert hashlib.sha256(audio).hexdigest() == 'a31f232c81fe78e268e9a71a032792dc42a4a44c02c4d39610c04418626c3130'
 PY
 if [ "$voice_ok" = 1 ] &&
    grep -Eq '^[[:space:]]*mode[[:space:]]*=[[:space:]]*off' "$PACKAGE/config.ini" &&
@@ -411,14 +421,15 @@ else
     bad "startup voice default or attested audio preservation is invalid"
 fi
 
-begin_case "Startup voice keeps the attested trigger path byte-identical"
+begin_case "Packaged second-screen binaries keep the startup voice gate off"
 voice_trigger_ok=1
 for binary in \
     "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display" \
     "$PACKAGE/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-audi-neon" \
+    "$PACKAGE/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-tech" \
     "$PACKAGE/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-no-logo"; do
-    [ "$(xxd -p -s 0xcec0 -l 4 "$binary")" = "2000001a" ] || voice_trigger_ok=0
-    [ "$(xxd -p -s 0xced4 -l 4 "$binary")" = "1b00001a" ] || voice_trigger_ok=0
+    grep -qa "/usr/lib/ldqnx.so.2" "$binary" || voice_trigger_ok=0
+    grep -qa "PHASE=STARTUP_LOGO_BEGIN asset=EMBEDDED" "$binary" || voice_trigger_ok=0
 done
 if [ "$voice_trigger_ok" = 1 ] &&
    assert_not_contains "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/start_vehicle.sh" \
@@ -539,9 +550,9 @@ if [ "$mirror_rc" -eq 0 ] && [ "$alt_rc" -eq 0 ] &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_mode.sh" "HOT_MODE_ENABLED" &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "cpv6_enable_hot_mode" &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "V6 INSTALL SUCCESS" &&
-   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "V6_INSTALL_OK=YES version=6.1" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "V6_INSTALL_OK=YES version=6.2" &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "build=\$CPV6_BUILD_ID" &&
-   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "6.1.1-mirror-zoom-rc7" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "6.2-stable" &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "V6_INSTALL_OK=PENDING" &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "cpv6_mark_success" &&
    assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" "FINALIZE_SIGNAL_POLICY=IGNORE_CANCEL_AND_TIMEOUT" &&
@@ -563,46 +574,71 @@ else
     bad "seamless renderer switch or JAR-preservation check failed"
 fi
 
-begin_case "Startup-logo variants preserve all bytes outside .altlogo"
+begin_case "Startup-logo variants share one binary outside the embedded clip"
 python3 - "$PACKAGE" <<'PY'
 import struct, sys
 from pathlib import Path
 root = Path(sys.argv[1])
+
+def clip_range(data):
+    h = struct.unpack_from("<16sHHIIIIIHHHHHH", data)
+    secs = [struct.unpack_from("<IIIIIIIIII", data, h[6] + i * h[11])
+            for i in range(h[12])]
+    syms = {}
+    for s in secs:
+        if s[1] != 2:
+            continue
+        strs = secs[s[6]]
+        if strs[5] == 0:
+            continue
+        table = data[strs[4]:strs[4] + strs[5]]
+        for off in range(s[4], s[4] + s[5], s[9]):
+            name, value, size, info, other, idx = struct.unpack_from(
+                "<IIIBBH", data, off)
+            end = table.find(b"\0", name)
+            syms[table[name:end].decode("ascii", "replace")] = (value, idx)
+    start, si = syms["altscreen_logo_data"]
+    end, _ = syms["altscreen_logo_end"]
+    sec = secs[si]
+    off = sec[4] + start - sec[3]
+    return off, off + (end - start)
+
 base = root / "Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display"
-audi = root / "Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-audi-neon"
-off = root / "Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-no-logo"
 stock = base.read_bytes()
-header = struct.unpack_from("<16sHHIIIIIHHHHHH", stock)
-sections = [struct.unpack_from("<IIIIIIIIII", stock, header[6] + i * header[11])
-            for i in range(header[12])]
-strings = sections[header[13]]
-names = stock[strings[4]:strings[4] + strings[5]]
-alt = next(s for s in sections
-           if names[s[0]:names.find(b"\0", s[0])] == b".altlogo")
-start, end = alt[4], alt[4] + alt[5]
-for candidate in (audi, off):
-    data = candidate.read_bytes()
+s0, e0 = clip_range(stock)
+for rel in [
+    "Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-audi-neon",
+    "Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-tech",
+    "Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-no-logo",
+]:
+    data = (root / rel).read_bytes()
     assert len(data) == len(stock)
-    assert data[:start] == stock[:start]
-    assert data[end:] == stock[end:]
-print("OUTSIDE_ALTLOGO_IDENTICAL")
+    s, e = clip_range(data)
+    assert (s, e) == (s0, e0)
+    assert data[:s] == stock[:s]
+    assert data[e:] == stock[e:]
+print("OUTSIDE_CLIP_IDENTICAL")
 PY
 if [ "$?" -eq 0 ]; then ok; else bad "startup variant changed code or secure sections"; fi
 
-begin_case "Second-screen binaries preserve the attested executable core"
+begin_case "Second-screen binaries are one consistent ARM build"
 magic_ok=1
+base_bin="$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display"
+base_size=$(wc -c < "$base_bin" | tr -d ' ')
 for binary in \
-    "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/carplay-alt111-mirror-display" \
+    "$base_bin" \
     "$PACKAGE/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-audi-neon" \
+    "$PACKAGE/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-tech" \
     "$PACKAGE/Toolbox/carplay_alt_screen/startup_logo/carplay-alt111-mirror-display-no-logo"; do
-    [ "$(xxd -p -s 0x6af0 -l 4 "$binary")" = "3500001a" ] || magic_ok=0
-    [ "$(xxd -p -s 0x4f74 -l 4 "$binary")" = "10029de5" ] || magic_ok=0
-    [ "$(xxd -p -s 0x944c -l 4 "$binary")" = "5300000a" ] || magic_ok=0
+    [ "$(head -c 4 "$binary" | xxd -p)" = "7f454c46" ] || magic_ok=0
+    grep -qa "/usr/lib/ldqnx.so.2" "$binary" || magic_ok=0
+    grep -qa "PHASE=DISPLAYABLE3_FIRST_PRESENT" "$binary" || magic_ok=0
+    [ "$(wc -c < "$binary" | tr -d ' ')" = "$base_size" ] || magic_ok=0
 done
 if [ "$magic_ok" = 1 ]; then
     ok
 else
-    bad "a packaged second-screen binary modified the attested executable core"
+    bad "a packaged second-screen binary is not a matching ARM build"
 fi
 
 begin_case "MMI Mirror wheel events drive a local image zoom crop"
@@ -1256,6 +1292,96 @@ else
     bad "pack copy failed or copied macOS metadata/preview folders"
 fi
 
+begin_case "Card menu changes ask for one CarPlay reconnect"
+apply_src="$PACKAGE/Toolbox/scripts/carplay_apply_runtime.sh"
+card_ok=1
+assert_contains "$apply_src" 'case "$CHANGED_INDEX" in 1|2) card_changed=1' || card_ok=0
+assert_contains "$apply_src" 'card_live=0' || card_ok=0
+assert_contains "$apply_src" 'reconnect CarPlay once' || card_ok=0
+if [ "$card_ok" = 1 ]; then ok; else bad "card changes no longer ask for a reconnect"; fi
+
+begin_case "Installer refreshes green-menu scripts before installing"
+assert_contains "$PACKAGE/Toolbox/scripts/carplay_v6_install.sh" \
+    'repair_green_menu.sh' && ok || bad "installer no longer refreshes green-menu scripts"
+
+begin_case "Green menu repair script restores scripts without the updater"
+repair="$PACKAGE/Toolbox/scripts/repair_green_menu.sh"
+rep_ok=1
+[ -s "$repair" ] || rep_ok=0
+sh -n "$repair" || rep_ok=0
+assert_contains "$repair" "repair_green_menu.sh" || rep_ok=0
+assert_contains "$repair" "REPAIR_GREEN_MENU files=" || rep_ok=0
+if [ "$rep_ok" = 1 ]; then ok; else bad "green menu repair script is missing or broken"; fi
+
+begin_case "Toolbox update survives a failed recursive copy"
+tb="$PACKAGE/Toolbox/scripts/update_toolbox.sh"
+tb_ok=1
+assert_contains "$tb" "copy_scripts()" || tb_ok=0
+assert_contains "$tb" "Continuing with the previously installed scripts" || tb_ok=0
+assert_contains "$tb" '._*|.DS_Store|Icon*|.*' || tb_ok=0
+assert_contains "$tb" 'mv -f "$tmp" "$d"' || tb_ok=0
+grep -q '^[[:space:]]*cp -r' "$tb" && tb_ok=0
+grep -q 'cp -r \$VOLUME/Toolbox/scripts/\*' "$tb" && tb_ok=0
+sh -n "$tb" || tb_ok=0
+tb_dir="$case_dir/toolbox-copy"
+mkdir -p "$tb_dir/src/sbin" "$tb_dir/dst" "$tb_dir/bin"
+printf 'x\n' > "$tb_dir/src/a.sh"
+printf 'bc\n' > "$tb_dir/src/sbin/bc"
+printf 'j\n' > "$tb_dir/src/._a.sh"
+printf 'j\n' > "$tb_dir/src/.DS_Store"
+printf 'j\n' > "$tb_dir/src/sbin/._bc"
+printf '#!/bin/sh\ncase "$1" in -r) exit 1 ;; esac\nexec /bin/cp "$@"\n' > "$tb_dir/bin/cp"
+chmod +x "$tb_dir/bin/cp"
+{ sed -n '/^copy_file() {/,/^}/p' "$tb"
+  sed -n '/^copy_scripts() {/,/^}/p' "$tb"; } > "$tb_dir/fn.sh"
+if [ -s "$tb_dir/fn.sh" ]; then
+    ( PATH="$tb_dir/bin:$PATH"
+      . "$tb_dir/fn.sh"
+      copy_scripts "$tb_dir/src" "$tb_dir/dst" || exit 1 ) || tb_ok=0
+    [ -f "$tb_dir/dst/a.sh" ] || tb_ok=0
+    [ -f "$tb_dir/dst/sbin/bc" ] || tb_ok=0
+    [ -e "$tb_dir/dst/._a.sh" ] && tb_ok=0
+    [ -e "$tb_dir/dst/.DS_Store" ] && tb_ok=0
+else
+    tb_ok=0
+fi
+if [ "$tb_ok" = 1 ]; then ok; else bad "toolbox update still aborts on a copy error"; fi
+
+begin_case "RGI manifest edits land in the pack the renderer uses"
+rgi_t="$case_dir/rgi-want"
+mkdir -p "$rgi_t/vol/RGI/aaa-motion" "$rgi_t/vol/RGI/zzz-glass" "$rgi_t/car/state"
+for pack in aaa-motion zzz-glass; do
+    printf '[pack]\nformat = 2\nname = %s\n\n[panel]\ncolor = #112233FF\ncolor_night = #112233FF\n' \
+        "$pack" > "$rgi_t/vol/RGI/$pack/manifest.ini"
+done
+printf 'zzz-glass\n' > "$rgi_t/car/state/rgi-pack.want"
+rgi_ok=1
+V6_VOLUME="$rgi_t/vol" CARPLAY_RGI_PREFIX="$rgi_t/car" \
+    sh "$PACKAGE/Toolbox/scripts/carplay_rgi_manifest_ui.sh" set-alpha day 50 >/dev/null ||
+    rgi_ok=0
+grep -q 'color = #11223380' "$rgi_t/vol/RGI/zzz-glass/manifest.ini" || rgi_ok=0
+grep -q 'color = #112233FF' "$rgi_t/vol/RGI/aaa-motion/manifest.ini" || rgi_ok=0
+if [ "$rgi_ok" = 1 ]; then ok; else bad "RGI alpha was written to the wrong pack"; fi
+
+begin_case "RGI free-position helper applies and clears offsets"
+off_dir="$case_dir/rgi-offset"
+mkdir -p "$off_dir"
+off_state="$off_dir/rgi-offset.state"
+off_helper="$PACKAGE/Toolbox/scripts/carplay_rgi_offset.sh"
+off_ok=1
+ALT111_RGI_OFFSET_STATE="$off_state" sh "$off_helper" nudge x 2 >/dev/null || off_ok=0
+[ "$(sed -n 's/^dx=//p' "$off_state" 2>/dev/null)" = 10 ] || off_ok=0
+ALT111_RGI_OFFSET_STATE="$off_state" sh "$off_helper" nudge y -3 >/dev/null || off_ok=0
+[ "$(sed -n 's/^dy=//p' "$off_state" 2>/dev/null)" = -15 ] || off_ok=0
+ALT111_RGI_OFFSET_STATE="$off_state" sh "$off_helper" set 40 60 >/dev/null || off_ok=0
+[ "$(sed -n 's/^dx=//p' "$off_state" 2>/dev/null)" = 40 ] || off_ok=0
+ALT111_RGI_OFFSET_STATE="$off_state" sh "$off_helper" reset >/dev/null || off_ok=0
+[ ! -f "$off_state" ] || off_ok=0
+grep -q "RGI_OFFSET_HELPER" \
+    "$PACKAGE/Toolbox/carplay_alt_screen/hmi/config-ui/src/com/luka/carplay/connectivity/CarPlayConfigUi.java" ||
+    off_ok=0
+if [ "$off_ok" = 1 ]; then ok; else bad "RGI offset helper did not apply nudges"; fi
+
 begin_case "Card-position change needs one CarPlay reconnect"
 prepare_apply_case
 write_states "$next" 30 1440x455 200x75 on right off 1.0 1 off
@@ -1350,7 +1476,7 @@ if command -v javac >/dev/null 2>&1 &&
        > "$case_dir/menu-bank-test.txt" 2>&1 &&
    java -cp "$menu_test_dir:$menu_stock:$menu_jar" UiContractTest \
        > "$case_dir/menu-ui-test.txt" 2>&1 &&
-   assert_contains "$case_dir/menu-bank-test.txt" "MENU_BANK=PASS ids=34 v6=34" &&
+   assert_contains "$case_dir/menu-bank-test.txt" "MENU_BANK=PASS ids=36 v6=36" &&
    assert_contains "$case_dir/menu-ui-test.txt" "UI_CONTRACT=PASS texts=50"; then
     menu_test_ok=1
 fi

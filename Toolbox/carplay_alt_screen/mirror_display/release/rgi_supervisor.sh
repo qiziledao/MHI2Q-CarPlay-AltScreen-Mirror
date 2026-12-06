@@ -52,6 +52,14 @@ if [ "${1:-}" != --lease-held ]; then
   log "RGI_SUPERVISOR=ATTEMPT renderer=$BIN lease=kernel_socket no_tmp_directory=1"
   # The native election execs this shell with the SAME PID and retained fd 9.
   # Both shell and renderer keep the lease; crashes cannot leave a stale lock.
+  # Drop inherited preloads, but re-add the live-offset helper when the package
+  # installed it: it shifts this renderer's viewport from /tmp/rgi-offset.state
+  # so the menu can move the card without restarting the process.
+  RGI_OFFSET_LIB=${ALT111_RGI_OFFSET_LIB:-$HERE/../../lib/libmmi_rgi_offset.so}
+  if [ -s "$RGI_OFFSET_LIB" ]; then
+    log "RGI_SUPERVISOR=PRELOAD offset_lib=$RGI_OFFSET_LIB"
+    LD_PRELOAD="$RGI_OFFSET_LIB" exec "$BIN" --supervisor "$0" >> "$LOG" 2>&1
+  fi
   LD_PRELOAD= exec "$BIN" --supervisor "$0" >> "$LOG" 2>&1
 fi
 exec 9>&9 || { log "RGI_SUPERVISOR=FAIL reason=lease_fd_missing"; exit 2; }

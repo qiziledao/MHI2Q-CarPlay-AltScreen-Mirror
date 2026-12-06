@@ -184,18 +184,15 @@ if [ -n "$new_card_enable" ] && [ -f "$RUNTIME/config.ini" ]; then
 fi
 v6_say "  siri          ${old_siri_value:-?} -> ${new_siri_value:-?}"
 
-# Card changes: by default restart the second screen once so the iPhone rebuilds
-# its cluster UI and applies the new switch/position without the user unplugging
-# CarPlay. Set [card] live_restart = off to keep the old "reconnect once" flow.
+# Card changes: the iPhone only reads maneuverLayout when it builds the cluster
+# session, so a display-side restart does not make the switch/position land.
+# The one-shot restart is therefore disabled and the user reconnects CarPlay
+# once. Re-enable by setting card_live=1 here (and [card] live_restart=on).
 card_changed=0
+case "$CHANGED_INDEX" in 1|2) card_changed=1 ;; esac
 [ "$old_card_enable" != "$new_card_enable" ] && card_changed=1
 [ "$old_card_position" != "$new_card_position" ] && card_changed=1
-card_live=$(awk -F= '
-    /^[ \t]*\[/ { sec = tolower($0); gsub(/[ \t\[\]]/, "", sec); next }
-    sec == "card" { k = tolower($1); gsub(/[ \t]/, "", k)
-                    if (k == "live_restart") { v = tolower($2); gsub(/[ \t\r]/, "", v); print v; exit } }' \
-    "$RUNTIME/config.ini" 2>/dev/null)
-case "$card_live" in off|false|0|no) card_live=0 ;; *) card_live=1 ;; esac
+card_live=0
 if [ "$card_changed" = 1 ] && [ "$card_live" = 1 ] && [ -d /proc/boot ]; then
     case "$CHANGED_INDEX" in
         1|2)

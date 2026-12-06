@@ -72,6 +72,8 @@ public final class CarPlayConfigUi {
         "/eso/hmi/engdefs/scripts/mqb/carplay_apply_runtime.sh";
     private static final String RGI_MENU_HELPER =
         "/eso/hmi/engdefs/scripts/mqb/carplay_rgi_manifest_ui.sh";
+    private static final String RGI_OFFSET_HELPER =
+        "/eso/hmi/engdefs/scripts/mqb/carplay_rgi_offset.sh";
     private static final String BOOT_HELPER =
         "/eso/hmi/engdefs/scripts/mqb/carplay_startup_logo_ui.sh";
     private static final String STARTUP_VOICE_HELPER =
@@ -97,7 +99,7 @@ public final class CarPlayConfigUi {
         2500915, 2500916, 2500917, 2500918, 2500919,
         2500920, 2500921, 2500922, 2500923, 2500924,
         2500925, 2500926, 2500927, 2500928, 2500929,
-        2500930, 2500931, 2500932, 2500933
+        2500930, 2500931, 2500932, 2500933, 2500934, 2500935
     };
     private static final int MODEL_COUNT = MODELS.length;
 
@@ -238,7 +240,18 @@ public final class CarPlayConfigUi {
         "140", "160", "180", "200", "220", "240", "260", "280",
         "300", "320", "340", "360",        "60%", "70%", "80%", "90%",
         "100%", "110%", "120%", "130%", "140%", "150%", "160%", "170%",
-        "180%", "190%", "200%"
+        "180%", "190%", "200%",
+
+        "自定义 RGI 位置 X（自由）",
+        "左移",
+        "待命",
+        "右移",
+        "自定义 RGI 位置 Y（自由）",
+        "上移",
+        "下移",
+        "转动滚轮选择方向，每格移动 5 像素。",
+        "每次选择后自动回到待命，可重复移动。",
+        "归零"
     };
 
     private static final String[] FALLBACK3_TEXTS = new String[]{
@@ -254,7 +267,8 @@ public final class CarPlayConfigUi {
         "关闭（安全固定）",
         "暂不可用",
         "暂不可用",
-        "音频段参与安全测量；当前版本禁止修改，避免第二屏 Shader 解码失效。"
+        "音频段参与安全测量；当前版本禁止修改，避免第二屏 Shader 解码失效。",
+        "科技风·网格"
     };
 
     private static final int IDX_MODE = 0;
@@ -291,6 +305,8 @@ public final class CarPlayConfigUi {
     private static final int IDX_RGI_X_SPORT_SMALL = 31;
     private static final int IDX_RGI_Y_SPORT_SMALL = 32;
     private static final int IDX_RGI_STYLE = 33;
+    private static final int IDX_RGI_FREE_X = 34;
+    private static final int IDX_RGI_FREE_Y = 35;
 
     private static final String[] RESOLUTIONS = new String[]{
         "1440x455", "1920x607", "1280x404", "1152x364", "720x228", "1840x581"
@@ -406,14 +422,14 @@ public final class CarPlayConfigUi {
         "false", "true"
     };
     private static final String[] BOOT_ANIMATION_VALUES = new String[]{
-        "audi", "stock"
+        "audi", "tech", "stock"
     };
 
     private static final int[] DEFAULTS = new int[]{
         0, 1, 0, 0, 0, 0, 0, 100, 1, 1,
         0, 20, 20, 0, 0, 0, 0, 1, 1, 0, 0,
         100, 100, 80, 80,
-        149, 21, 149, 21, 748, 61, 0, 177, 0
+        149, 21, 149, 21, 748, 61, 0, 177, 0, 1, 1
     };
     private static final int[] VALUES = new int[MODEL_COUNT];
     private static final ChoiceModel[] choiceModels = new ChoiceModel[MODEL_COUNT];
@@ -846,6 +862,28 @@ public final class CarPlayConfigUi {
                     log("startup-logo setting saved but runtime restart failed");
                 }
             }
+        } else if (index == IDX_RGI_FREE_X || index == IDX_RGI_FREE_Y) {
+            String axis = index == IDX_RGI_FREE_X ? "x" : "y";
+            if (value == 3) {
+                if (!run(new String[]{"/bin/sh", RGI_OFFSET_HELPER, "reset"})) {
+                    log("rgi offset reset failed");
+                }
+            } else {
+                int steps = value == 0 ? -1 : (value == 2 ? 1 : 0);
+                if (steps != 0 && !run(new String[]{
+                        "/bin/sh", RGI_OFFSET_HELPER, "nudge", axis,
+                        String.valueOf(steps)})) {
+                    log("rgi offset nudge failed axis=" + axis
+                        + " steps=" + steps);
+                }
+            }
+            /* Keep the row armed even when the helper failed; report via status. */
+            ok = true;
+            /* Re-arm the row so choosing the same direction again moves again. */
+            VALUES[index] = 1;
+            ChoiceModel freeModel = choiceModels[index];
+            if (freeModel != null) freeModel.setValue(1);
+            statusText = TEXT_BASE + 45;
         } else if (isManifestSetting(index)) {
             ok = run(manifestCommand(index, value));
             if (ok && VALUES[IDX_MODE] == 0) {
@@ -1606,6 +1644,14 @@ public final class CarPlayConfigUi {
         }
 
         public String getText(int id) {
+            // The stock HMI ships its own strings at some of these ids (they show
+            // up as bare numbers), so the V6 tables must win, not just fill gaps.
+            if (id >= TEXT3_BASE && id < TEXT3_BASE + FALLBACK3_TEXTS.length) {
+                return FALLBACK3_TEXTS[id - TEXT3_BASE];
+            }
+            if (id >= TEXT2_BASE + 156 && id < TEXT2_BASE + FALLBACK2_TEXTS.length) {
+                return FALLBACK2_TEXTS[id - TEXT2_BASE];
+            }
             String text = super.getText(id);
             if ((text == null || text.length() == 0)
                     && id >= TEXT_BASE && id <= TEXT_END) {
@@ -1946,6 +1992,54 @@ public final class CarPlayConfigUi {
             pageMenu.addWithPosition(modeItem, pos++);
             menuItems[IDX_MODE] = modeItem;
 
+            MenuItemController bootScreenItem = combo(terminal, IDX_BOOT_SCREEN,
+                TEXT3_BASE, new int[]{TEXT3_BASE + 1, TEXT3_BASE + 2},
+                TEXT3_BASE + 3, 2509969);
+            register(screen, IDX_BOOT_SCREEN, bootScreenItem);
+            pageMenu.addWithPosition(bootScreenItem, pos++);
+            menuItems[IDX_BOOT_SCREEN] = bootScreenItem;
+
+            MenuItemController bootAnimationItem = combo(terminal, IDX_BOOT_ANIMATION,
+                TEXT3_BASE + 4,
+                new int[]{TEXT3_BASE + 5, TEXT3_BASE + 13, TEXT3_BASE + 6},
+                TEXT3_BASE + 7, 2509970);
+            register(screen, IDX_BOOT_ANIMATION, bootAnimationItem);
+            pageMenu.addWithPosition(bootAnimationItem, pos++);
+            menuItems[IDX_BOOT_ANIMATION] = bootAnimationItem;
+
+            MenuItemController bootVoiceItem = combo(terminal, IDX_BOOT_VOICE,
+                TEXT3_BASE + 8,
+                new int[]{TEXT3_BASE + 9, TEXT3_BASE + 10, TEXT3_BASE + 11},
+                TEXT3_BASE + 12, 2509971);
+            register(screen, IDX_BOOT_VOICE, bootVoiceItem);
+            pageMenu.addWithPosition(bootVoiceItem, pos++);
+            menuItems[IDX_BOOT_VOICE] = bootVoiceItem;
+
+            MenuItemController rgiStyleItem = combo(terminal, IDX_RGI_STYLE,
+                TEXT2_BASE + 70, new int[]{TEXT2_BASE + 71, TEXT2_BASE + 72,
+                    TEXT2_BASE + 73, TEXT2_BASE + 74, TEXT2_BASE + 75,
+                    TEXT2_BASE + 76}, TEXT2_BASE + 77, 2509984);
+            register(screen, IDX_RGI_STYLE, rgiStyleItem);
+            pageMenu.addWithPosition(rgiStyleItem, pos++);
+            menuItems[IDX_RGI_STYLE] = rgiStyleItem;
+
+            MenuItemController freeXItem = combo(terminal, IDX_RGI_FREE_X,
+                TEXT2_BASE + 156,
+                new int[]{TEXT2_BASE + 157, TEXT2_BASE + 158, TEXT2_BASE + 159,
+                    TEXT2_BASE + 165},
+                TEXT2_BASE + 163, 2509986);
+            register(screen, IDX_RGI_FREE_X, freeXItem);
+            pageMenu.addWithPosition(freeXItem, pos++);
+            menuItems[IDX_RGI_FREE_X] = freeXItem;
+
+            MenuItemController freeYItem = combo(terminal, IDX_RGI_FREE_Y,
+                TEXT2_BASE + 160,
+                new int[]{TEXT2_BASE + 161, TEXT2_BASE + 158, TEXT2_BASE + 162},
+                TEXT2_BASE + 163, 2509987);
+            register(screen, IDX_RGI_FREE_Y, freeYItem);
+            pageMenu.addWithPosition(freeYItem, pos++);
+            menuItems[IDX_RGI_FREE_Y] = freeYItem;
+
             MenuItemController cardItem = checkbox(terminal, IDX_CARD, TEXT_BASE + 5,
                 TEXT_BASE + 6, 2509951);
             register(screen, IDX_CARD, cardItem);
@@ -2005,28 +2099,6 @@ public final class CarPlayConfigUi {
             pageMenu.addWithPosition(siriItem, pos++);
             menuItems[IDX_SIRI] = siriItem;
 
-            MenuItemController bootScreenItem = combo(terminal, IDX_BOOT_SCREEN,
-                TEXT3_BASE, new int[]{TEXT3_BASE + 1, TEXT3_BASE + 2},
-                TEXT3_BASE + 3, 2509969);
-            register(screen, IDX_BOOT_SCREEN, bootScreenItem);
-            pageMenu.addWithPosition(bootScreenItem, pos++);
-            menuItems[IDX_BOOT_SCREEN] = bootScreenItem;
-
-            MenuItemController bootAnimationItem = combo(terminal, IDX_BOOT_ANIMATION,
-                TEXT3_BASE + 4,
-                new int[]{TEXT3_BASE + 5, TEXT3_BASE + 6},
-                TEXT3_BASE + 7, 2509970);
-            register(screen, IDX_BOOT_ANIMATION, bootAnimationItem);
-            pageMenu.addWithPosition(bootAnimationItem, pos++);
-            menuItems[IDX_BOOT_ANIMATION] = bootAnimationItem;
-
-            MenuItemController bootVoiceItem = combo(terminal, IDX_BOOT_VOICE,
-                TEXT3_BASE + 8,
-                new int[]{TEXT3_BASE + 9, TEXT3_BASE + 10, TEXT3_BASE + 11},
-                TEXT3_BASE + 12, 2509971);
-            register(screen, IDX_BOOT_VOICE, bootVoiceItem);
-            pageMenu.addWithPosition(bootVoiceItem, pos++);
-            menuItems[IDX_BOOT_VOICE] = bootVoiceItem;
 
             MenuItemController customPackItem = combo(terminal, IDX_CUSTOM_PACK,
                 TEXT2_BASE, new int[]{TEXT2_BASE + 1, TEXT2_BASE + 2},
@@ -2035,13 +2107,6 @@ public final class CarPlayConfigUi {
             pageMenu.addWithPosition(customPackItem, pos++);
             menuItems[IDX_CUSTOM_PACK] = customPackItem;
 
-            MenuItemController rgiStyleItem = combo(terminal, IDX_RGI_STYLE,
-                TEXT2_BASE + 70, new int[]{TEXT2_BASE + 71, TEXT2_BASE + 72,
-                    TEXT2_BASE + 73, TEXT2_BASE + 74, TEXT2_BASE + 75,
-                    TEXT2_BASE + 76}, TEXT2_BASE + 77, 2509984);
-            register(screen, IDX_RGI_STYLE, rgiStyleItem);
-            pageMenu.addWithPosition(rgiStyleItem, pos++);
-            menuItems[IDX_RGI_STYLE] = rgiStyleItem;
 
             MenuItemController customDayItem = rotary(terminal, IDX_CUSTOM_DAY,
                 TEXT2_BASE + 4, TEXT2_BASE + 12, 2509962);
@@ -2055,123 +2120,26 @@ public final class CarPlayConfigUi {
             pageMenu.addWithPosition(customNightItem, pos++);
             menuItems[IDX_CUSTOM_NIGHT] = customNightItem;
 
-            MenuItemController scaleClassicBigItem = rotary(terminal,
-                IDX_SCALE_CLASSIC_BIG, TEXT2_BASE + 56, TEXT2_BASE + 60, 2509972);
-            register(screen, IDX_SCALE_CLASSIC_BIG, scaleClassicBigItem);
-            pageMenu.addWithPosition(scaleClassicBigItem, pos++);
-            menuItems[IDX_SCALE_CLASSIC_BIG] = scaleClassicBigItem;
 
-            MenuItemController scaleSportBigItem = rotary(terminal,
-                IDX_SCALE_SPORT_BIG, TEXT2_BASE + 57, TEXT2_BASE + 60, 2509973);
-            register(screen, IDX_SCALE_SPORT_BIG, scaleSportBigItem);
-            pageMenu.addWithPosition(scaleSportBigItem, pos++);
-            menuItems[IDX_SCALE_SPORT_BIG] = scaleSportBigItem;
 
-            MenuItemController scaleClassicSmallItem = rotary(terminal,
-                IDX_SCALE_CLASSIC_SMALL, TEXT2_BASE + 58, TEXT2_BASE + 60, 2509974);
-            register(screen, IDX_SCALE_CLASSIC_SMALL, scaleClassicSmallItem);
-            pageMenu.addWithPosition(scaleClassicSmallItem, pos++);
-            menuItems[IDX_SCALE_CLASSIC_SMALL] = scaleClassicSmallItem;
 
-            MenuItemController scaleSportSmallItem = rotary(terminal,
-                IDX_SCALE_SPORT_SMALL, TEXT2_BASE + 59, TEXT2_BASE + 60, 2509975);
-            register(screen, IDX_SCALE_SPORT_SMALL, scaleSportSmallItem);
-            pageMenu.addWithPosition(scaleSportSmallItem, pos++);
-            menuItems[IDX_SCALE_SPORT_SMALL] = scaleSportSmallItem;
 
-            MenuItemController rgiXClassicBigItem = rotary(terminal,
-                IDX_RGI_X_CLASSIC_BIG, TEXT2_BASE + 61, TEXT2_BASE + 69, 2509976);
-            register(screen, IDX_RGI_X_CLASSIC_BIG, rgiXClassicBigItem);
-            pageMenu.addWithPosition(rgiXClassicBigItem, pos++);
-            menuItems[IDX_RGI_X_CLASSIC_BIG] = rgiXClassicBigItem;
 
-            MenuItemController rgiYClassicBigItem = rotary(terminal,
-                IDX_RGI_Y_CLASSIC_BIG, TEXT2_BASE + 62, TEXT2_BASE + 69, 2509977);
-            register(screen, IDX_RGI_Y_CLASSIC_BIG, rgiYClassicBigItem);
-            pageMenu.addWithPosition(rgiYClassicBigItem, pos++);
-            menuItems[IDX_RGI_Y_CLASSIC_BIG] = rgiYClassicBigItem;
 
-            MenuItemController rgiXSportBigItem = rotary(terminal,
-                IDX_RGI_X_SPORT_BIG, TEXT2_BASE + 63, TEXT2_BASE + 69, 2509978);
-            register(screen, IDX_RGI_X_SPORT_BIG, rgiXSportBigItem);
-            pageMenu.addWithPosition(rgiXSportBigItem, pos++);
-            menuItems[IDX_RGI_X_SPORT_BIG] = rgiXSportBigItem;
 
-            MenuItemController rgiYSportBigItem = rotary(terminal,
-                IDX_RGI_Y_SPORT_BIG, TEXT2_BASE + 64, TEXT2_BASE + 69, 2509979);
-            register(screen, IDX_RGI_Y_SPORT_BIG, rgiYSportBigItem);
-            pageMenu.addWithPosition(rgiYSportBigItem, pos++);
-            menuItems[IDX_RGI_Y_SPORT_BIG] = rgiYSportBigItem;
 
-            MenuItemController rgiXClassicSmallItem = rotary(terminal,
-                IDX_RGI_X_CLASSIC_SMALL, TEXT2_BASE + 65, TEXT2_BASE + 69, 2509980);
-            register(screen, IDX_RGI_X_CLASSIC_SMALL, rgiXClassicSmallItem);
-            pageMenu.addWithPosition(rgiXClassicSmallItem, pos++);
-            menuItems[IDX_RGI_X_CLASSIC_SMALL] = rgiXClassicSmallItem;
 
-            MenuItemController rgiYClassicSmallItem = rotary(terminal,
-                IDX_RGI_Y_CLASSIC_SMALL, TEXT2_BASE + 66, TEXT2_BASE + 69, 2509981);
-            register(screen, IDX_RGI_Y_CLASSIC_SMALL, rgiYClassicSmallItem);
-            pageMenu.addWithPosition(rgiYClassicSmallItem, pos++);
-            menuItems[IDX_RGI_Y_CLASSIC_SMALL] = rgiYClassicSmallItem;
 
-            MenuItemController rgiXSportSmallItem = rotary(terminal,
-                IDX_RGI_X_SPORT_SMALL, TEXT2_BASE + 67, TEXT2_BASE + 69, 2509982);
-            register(screen, IDX_RGI_X_SPORT_SMALL, rgiXSportSmallItem);
-            pageMenu.addWithPosition(rgiXSportSmallItem, pos++);
-            menuItems[IDX_RGI_X_SPORT_SMALL] = rgiXSportSmallItem;
 
-            MenuItemController rgiYSportSmallItem = rotary(terminal,
-                IDX_RGI_Y_SPORT_SMALL, TEXT2_BASE + 68, TEXT2_BASE + 69, 2509983);
-            register(screen, IDX_RGI_Y_SPORT_SMALL, rgiYSportSmallItem);
-            pageMenu.addWithPosition(rgiYSportSmallItem, pos++);
-            menuItems[IDX_RGI_Y_SPORT_SMALL] = rgiYSportSmallItem;
 
             int[] placeOptions = new int[]{
                 TEXT2_BASE + 23, TEXT2_BASE + 24, TEXT2_BASE + 25,
                 TEXT2_BASE + 26, TEXT2_BASE + 27
             };
-            MenuItemController classicBigItem = combo(terminal,
-                IDX_CUSTOM_CLASSIC_BIG, TEXT2_BASE + 22, placeOptions,
-                TEXT2_BASE + 28, 2509964);
-            register(screen, IDX_CUSTOM_CLASSIC_BIG, classicBigItem);
-            pageMenu.addWithPosition(classicBigItem, pos++);
-            menuItems[IDX_CUSTOM_CLASSIC_BIG] = classicBigItem;
 
-            MenuItemController sportBigItem = combo(terminal,
-                IDX_CUSTOM_SPORT_BIG, TEXT2_BASE + 29,
-                new int[]{TEXT2_BASE + 30, TEXT2_BASE + 31, TEXT2_BASE + 32,
-                    TEXT2_BASE + 33, TEXT2_BASE + 34},
-                TEXT2_BASE + 35, 2509965);
-            register(screen, IDX_CUSTOM_SPORT_BIG, sportBigItem);
-            pageMenu.addWithPosition(sportBigItem, pos++);
-            menuItems[IDX_CUSTOM_SPORT_BIG] = sportBigItem;
 
-            MenuItemController classicSmallItem = combo(terminal,
-                IDX_CUSTOM_CLASSIC_SMALL, TEXT2_BASE + 36,
-                new int[]{TEXT2_BASE + 37, TEXT2_BASE + 38, TEXT2_BASE + 39,
-                    TEXT2_BASE + 40, TEXT2_BASE + 41},
-                TEXT2_BASE + 42, 2509966);
-            register(screen, IDX_CUSTOM_CLASSIC_SMALL, classicSmallItem);
-            pageMenu.addWithPosition(classicSmallItem, pos++);
-            menuItems[IDX_CUSTOM_CLASSIC_SMALL] = classicSmallItem;
 
-            MenuItemController sportSmallItem = combo(terminal,
-                IDX_CUSTOM_SPORT_SMALL, TEXT2_BASE + 43,
-                new int[]{TEXT2_BASE + 44, TEXT2_BASE + 45, TEXT2_BASE + 46,
-                    TEXT2_BASE + 47, TEXT2_BASE + 48},
-                TEXT2_BASE + 49, 2509967);
-            register(screen, IDX_CUSTOM_SPORT_SMALL, sportSmallItem);
-            pageMenu.addWithPosition(sportSmallItem, pos++);
-            menuItems[IDX_CUSTOM_SPORT_SMALL] = sportSmallItem;
 
-            MenuItemController linkBigItem = combo(terminal,
-                IDX_CUSTOM_LINK_BIG, TEXT2_BASE + 50,
-                new int[]{TEXT2_BASE + 51, TEXT2_BASE + 52},
-                TEXT2_BASE + 53, 2509968);
-            register(screen, IDX_CUSTOM_LINK_BIG, linkBigItem);
-            pageMenu.addWithPosition(linkBigItem, pos++);
-            menuItems[IDX_CUSTOM_LINK_BIG] = linkBigItem;
 
             MenuItemController statusItem = new MenuItemController();
             CompositeRendererHigh statusRenderer =

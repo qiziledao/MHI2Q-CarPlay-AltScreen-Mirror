@@ -135,21 +135,53 @@ CAR_MANIFEST=""
 
 rgi_find_pack() {
     PACK_ROOT=""; PACK_NAME=""; SD_MANIFEST=""; CAR_MANIFEST=""
+    # Follow the same pack the renderer will load: the menu's in-car override
+    # first, then [rgi] pack, then the sorted-first entry. Writing into a
+    # different pack is why edits could look like they did nothing.
+    want=$(cat "$CAR_PREFIX/state/rgi-pack.want" 2>/dev/null || true)
+    [ -n "$want" ] || want=$(rgi_config_pack)
+    want=$(rgi_lower "$want")
+    case "$want" in ''|auto|first) want="" ;; esac
+    if [ -n "$want" ]; then
+        for root in "$SD_RGI" "$CAR_RGI"; do
+            [ -n "$root" ] && [ -d "$root" ] || continue
+            [ -d "$root/$want" ] && [ -f "$root/$want/manifest.ini" ] || continue
+            [ "$(rgi_get "$root/$want/manifest.ini" pack format)" = 2 ] || continue
+            rgi_pack_select "$root" "$want"
+            return 0
+        done
+    fi
     for root in "$SD_RGI" "$CAR_RGI"; do
         [ -n "$root" ] && [ -d "$root" ] || continue
         for candidate in "$root"/*; do
             [ -d "$candidate" ] && [ -f "$candidate/manifest.ini" ] || continue
             [ "$(rgi_get "$candidate/manifest.ini" pack format)" = 2 ] || continue
-            PACK_ROOT=$root
-            PACK_NAME=${candidate##*/}
-            [ -n "$SD_RGI" ] && [ -f "$SD_RGI/$PACK_NAME/manifest.ini" ] &&
-                SD_MANIFEST=$SD_RGI/$PACK_NAME/manifest.ini
-            [ -f "$CAR_RGI/$PACK_NAME/manifest.ini" ] &&
-                CAR_MANIFEST=$CAR_RGI/$PACK_NAME/manifest.ini
+            rgi_pack_select "$root" "${candidate##*/}"
             return 0
         done
     done
     return 1
+}
+
+rgi_pack_select() {
+    PACK_ROOT=$1
+    PACK_NAME=$2
+    SD_MANIFEST=""
+    CAR_MANIFEST=""
+    [ -n "$SD_RGI" ] && [ -f "$SD_RGI/$PACK_NAME/manifest.ini" ] &&
+        SD_MANIFEST=$SD_RGI/$PACK_NAME/manifest.ini
+    [ -f "$CAR_RGI/$PACK_NAME/manifest.ini" ] &&
+        CAR_MANIFEST=$CAR_RGI/$PACK_NAME/manifest.ini
+    return 0
+}
+
+rgi_config_pack() {
+    for cfg in "$CAR_PREFIX/config.ini" "${V6_VOLUME:+$V6_VOLUME/config.ini}"; do
+        [ -n "$cfg" ] && [ -f "$cfg" ] || continue
+        rgi_get "$cfg" rgi pack
+        return 0
+    done
+    return 0
 }
 
 manifest_get() {

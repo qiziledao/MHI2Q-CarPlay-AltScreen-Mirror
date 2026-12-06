@@ -20,7 +20,7 @@ export PATH
 
 CPV6_PREFLIGHT_ONLY=${CARPLAY_V6_PREFLIGHT_ONLY:-0}
 CPV6_DEFAULT_MODE=${1:-${CARPLAY_V6_DEFAULT_MODE:-alt}}
-CPV6_BUILD_ID=6.1.1-mirror-zoom-rc7
+CPV6_BUILD_ID=6.2-stable
 case "$CPV6_DEFAULT_MODE" in
     alt|mirror) ;;
     *)
@@ -117,6 +117,8 @@ cpv6_check_package() {
         "$CPV6_SCRIPTS/carplay_v6_restore_engine.sh" \
         "$CPV6_SCRIPTS/carplay_v6_rescue.sh" \
         "$CPV6_SCRIPTS/carplay_v6_center_map.sh" \
+        "$CPV6_SCRIPTS/carplay_rgi_offset.sh" \
+        "$CPV6_SCRIPTS/carplay_rgi_offset_install.sh" \
         "$CPV6_VOLUME/Toolbox/apps/mmi-mirror/scripts/start_mmi_mirror.sh" \
         "$CPV6_VOLUME/Toolbox/apps/mmi-mirror/scripts/mmi_mirror_zoom_watch.sh" \
         "$CPV6_SCRIPTS/stop_mmi_cockpit_carplay_test.sh"; do
@@ -175,7 +177,7 @@ cpv6_fail() {
     fi
     if [ -n "${CPV6_STATE:-}" ] && [ -d "$CPV6_STATE" ]; then
         {
-            echo "version=6.1"
+            echo "version=6.2"
             echo "build=$CPV6_BUILD_ID"
             echo "step=$cpv6_failure_phase"
             echo "default_mode=$CPV6_DEFAULT_MODE"
@@ -232,14 +234,14 @@ cpv6_mark() {
     mkdir -p "$CPV6_SD" || return 1
     mkdir -p "$CPV6_STATE" || return 1
     {
-        echo "version=6.1"
+        echo "version=6.2"
         echo "build=$CPV6_BUILD_ID"
         echo "step=$1"
         echo "default_mode=$CPV6_DEFAULT_MODE"
         date
     } > "$CPV6_SD/V6-INSTALL-STATE.txt" || return 1
     {
-        echo "version=6.1"
+        echo "version=6.2"
         echo "build=$CPV6_BUILD_ID"
         echo "step=$1"
         echo "default_mode=$CPV6_DEFAULT_MODE"
@@ -253,7 +255,7 @@ cpv6_mark_success() {
     cpv6_success_fp=$(cpv6_artifact_cksum \
         "$CPV6_VOLUME/V6-PACKAGE-FINGERPRINT.txt")
     {
-        echo "version=6.1"
+        echo "version=6.2"
         echo "build=$CPV6_BUILD_ID"
         echo "step=complete"
         echo "default_mode=$CPV6_DEFAULT_MODE"
@@ -263,7 +265,7 @@ cpv6_mark_success() {
             printf 'installed_%s_cksum=%s\n' "$cpv6_sa_label" \
                 "$(cpv6_artifact_cksum "$cpv6_sa_path")"
         done
-        printf 'V6_INSTALL_OK=YES version=6.1 build=%s mode=%s reboot_required=YES\n' \
+        printf 'V6_INSTALL_OK=YES version=6.2 build=%s mode=%s reboot_required=YES\n' \
             "$CPV6_BUILD_ID" "$CPV6_DEFAULT_MODE"
     } > "$CPV6_STATE/V6-INSTALL-STATE.txt" || return 1
     sync >/dev/null 2>&1 || true
@@ -320,7 +322,7 @@ cpv6_install_startup_payloads() {
         mount -ur /mnt/app >/dev/null 2>&1 || true
         return 1
     fi
-    for cpv6_name in carplay-alt111-mirror-display-audi-neon carplay-alt111-mirror-display-no-logo; do
+    for cpv6_name in carplay-alt111-mirror-display-audi-neon carplay-alt111-mirror-display-tech carplay-alt111-mirror-display-no-logo; do
         if ! cpv6_copy_if_changed "$cpv6_logo_src/$cpv6_name" "$cpv6_logo_dst/$cpv6_name"; then
             mount -ur /mnt/app >/dev/null 2>&1 || true
             return 1
@@ -418,6 +420,7 @@ alt_snap_rgi /mnt/app/root/carplay-mode/modes/alt/maneuver_render
 mirror_snap_jar /mnt/app/root/carplay-mode/modes/mirror/carplay_hook.jar
 mirror_snap_rgi /mnt/app/root/carplay-mode/modes/mirror/maneuver_render
 logo_audi /mnt/app/root/carplay-altscreen/startup_logo/carplay-alt111-mirror-display-audi-neon
+logo_tech /mnt/app/root/carplay-altscreen/startup_logo/carplay-alt111-mirror-display-tech
 logo_nologo /mnt/app/root/carplay-altscreen/startup_logo/carplay-alt111-mirror-display-no-logo
 logo_stock /mnt/app/root/carplay-altscreen/startup_logo/carplay-alt111-mirror-display-stock
 voice_off /mnt/app/root/carplay-altscreen/startup_voice/off.audio
@@ -458,7 +461,7 @@ if cpv6_fast_path_ok; then
     v6_say "FAST_PATH=REUSE package unchanged; no production files changed."
     v6_summary fast_path REUSE
     v6_summary verification PASS
-    printf 'V6_INSTALL_OK=YES version=6.1 build=%s mode=%s reboot_required=NO\n' \
+    printf 'V6_INSTALL_OK=YES version=6.2 build=%s mode=%s reboot_required=NO\n' \
         "$CPV6_BUILD_ID" "$CPV6_DEFAULT_MODE" >> "$V6_RESULT_FILE" 2>/dev/null || true
     v6_result SUCCESS "No changes detected. Existing CarPlay V6 installation was verified and reused; reboot not required."
     exit 0
@@ -482,6 +485,14 @@ fi
 v6_say ""
 v6_say "MIRROR_ZOOM=YES; keep the SD card inserted and do not cut power until RESULT: SUCCESS."
 v6_say "SAFE_ROLLBACK: Green Menu > MQBCoding > Customization > CarPlay V6 > UNINSTALL / RESTORE FACTORY (press twice)."
+cpv6_step "0/9 Refresh the green-menu scripts from the SD card"
+# The toolbox updater overwrites its own file while running, so a failed update
+# can leave a broken copy behind. Re-sync from the SD card first; this step only
+# writes files, never the running installer.
+if ! v6_run green_menu /bin/sh "$CPV6_SCRIPTS/repair_green_menu.sh"; then
+    v6_say "WARNING: green-menu scripts were not refreshed; the installed menu is unchanged."
+fi
+
 cpv6_step "1/9 Stop current display runtimes"
 if ! v6_run stop_runtimes /bin/sh "$CPV6_SCRIPTS/carplay_mode.sh" stop-all; then
     cpv6_fail "could not stop the current display runtimes"
@@ -560,6 +571,13 @@ if ! v6_run rgi_packs /bin/sh "$CPV6_SCRIPTS/carplay_rgi_pack_copy.sh" \
     v6_say "WARNING: could not copy the SD RGI packs; continuing without the custom pack"
 fi
 
+cpv6_mark rgi_offset
+cpv6_step "6c/9 Install RGI live-offset helper"
+if ! v6_run rgi_offset /bin/sh "$CPV6_SCRIPTS/carplay_rgi_offset_install.sh" \
+    "$CPV6_VOLUME"; then
+    v6_say "WARNING: RGI offset helper not installed; position rows will not move the card"
+fi
+
 cpv6_mark mirror_install
 cpv6_step "7/9 Install/update MMI Mirror"
 v6_say "PROGRESS=INSTALLING_MMI_MIRROR_ZOOM please_wait=YES do_not_cancel=YES"
@@ -595,7 +613,7 @@ if ! cpv6_enable_hot_mode; then
     cpv6_fail "could not enable seamless mode switching at $CPV6_STORE"
 fi
 {
-    echo "version=6.1"
+    echo "version=6.2"
     echo "build=$CPV6_BUILD_ID"
     echo "installed=$(date 2>/dev/null || echo unknown)"
     echo "default_mode=$CPV6_DEFAULT_MODE"
@@ -611,14 +629,14 @@ trap - 1 2 15
 v6_summary verification PASS
 v6_summary default_mode "$CPV6_DEFAULT_MODE"
 v6_summary auto_recovery ENABLED
-printf 'V6_INSTALL_OK=YES version=6.1 build=%s mode=%s reboot_required=YES\n' \
+printf 'V6_INSTALL_OK=YES version=6.2 build=%s mode=%s reboot_required=YES\n' \
     "$CPV6_BUILD_ID" "$CPV6_DEFAULT_MODE" \
     >> "$V6_RESULT_FILE" 2>/dev/null || true
 cpv6_mark_success || cpv6_fail "could not write the final success state"
 v6_result SUCCESS "CarPlay direct display and MMI Mirror installed. Default mode: ${CPV6_DEFAULT_MODE}. Fully reboot before use."
 v6_say "=============================================="
 v6_say " V6 INSTALL SUCCESS"
-v6_say " V6_INSTALL_OK=YES version=6.1 build=$CPV6_BUILD_ID mode=$CPV6_DEFAULT_MODE reboot_required=YES"
+v6_say " V6_INSTALL_OK=YES version=6.2 build=$CPV6_BUILD_ID mode=$CPV6_DEFAULT_MODE reboot_required=YES"
 v6_say " Wheel zoom: MMI Mirror + right wheel roller. Rollback: CarPlay V6 > UNINSTALL (press twice)."
 cpv6_now=$(_v6_now)
 cpv6_elapsed=unknown

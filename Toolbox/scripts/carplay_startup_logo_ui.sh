@@ -89,6 +89,7 @@ case "$(printf '%s' "$animation" | awk '{print tolower($0)}')" in
     ''|stock) animation=stock ;;
     audi|audi_neon) animation=audi ;;
     cupra|cupra_sq5) animation=audi ;;
+    tech|tech_neon|tech_grid) animation=tech ;;
     *) echo "STARTUP_LOGO=FAIL reason=bad_animation"; exit 2 ;;
 esac
 
@@ -96,6 +97,8 @@ if [ "$enabled" = 0 ]; then
     logo_copy "$VARIANTS/carplay-alt111-mirror-display-no-logo" || exit 1
 elif [ "$animation" = audi ]; then
     logo_copy "$VARIANTS/carplay-alt111-mirror-display-audi-neon" || exit 1
+elif [ "$animation" = tech ]; then
+    logo_copy "$VARIANTS/carplay-alt111-mirror-display-tech" || exit 1
 else
     logo_copy "$STOCK" || exit 1
 fi
