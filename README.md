@@ -23,12 +23,14 @@
 
 ## 使用定位
 
-市面上基于 MMI 菜单的同类成品大多为**商业收费**服务；本项目是完全开源的个人研究
-作品，不收费、不提供商业支持，也没有售后承诺。
+市面上基于 MMI 菜单的同类成品大多为**商业收费**服务；本项目是**源码公开**的个人
+研究作品（非商业许可，整体不属于 OSI 定义的开源项目），不收费、不提供商业支持，
+也没有售后承诺。
 
 它面向**学习与研究**：适合有一定开发基础、能读懂 shell 脚本与 `config.ini`、
 愿意自己看日志排查问题的用户；不适合当成"装上就用"的成品软件来期待。欢迎在此基础上
-二次开发并提交改进，但请遵守仓库的开源许可，不要把它包装成收费产品出售。
+二次开发并提交改进，但请遵守仓库的许可条款（含非商业限制），不要把它包装成
+收费产品出售。完整的分部分许可说明见 [LICENSE-INDEX.md](LICENSE-INDEX.md)。
 
 ## 当前实车验证环境
 
@@ -274,6 +276,7 @@ MMI-Cockpit-Carplay/        运行状态、原厂备份和日志
 - [实车测试检查清单](VEHICLE-TEST-CHECKLIST.md)
 - [版本与发布](https://github.com/yzq0931/MHI2Q-CarPlay-AltScreen-Mirror/releases)
 - [问题与反馈](https://github.com/yzq0931/MHI2Q-CarPlay-AltScreen-Mirror/issues)
+- [分部分许可索引](LICENSE-INDEX.md)
 - [上游 MIB2 Toolbox 英文说明](README-UPSTREAM.md)
 
 ## 特别致谢与开源来源
@@ -287,6 +290,7 @@ MMI-Cockpit-Carplay/        运行状态、原厂备份和日志
 | **yuedizhibo** | [mib2q-MMI-Cockpit-Mirror](https://github.com/yuedizhibo/mib2q-MMI-Cockpit-Mirror) | MIB2Q MMI 中控完整画面实时镜像至 Virtual Cockpit 的主要实现基础。 |
 | **Lanye-z** | [MHI2Q-CarPlay-RGI-MMI-Mirror](https://github.com/Lanye-z/MHI2Q-CarPlay-RGI-MMI-Mirror) | 将 CarPlay RGI、MMI Mirror 和 Toolbox 操作层整合为可在实车部署的工程，对本项目前期融合起到关键作用。 |
 | **LuKa（@LuKa_dev）** | [mib2q-carplay-rgi](https://github.com/luka-dev/mib2q-carplay-rgi) | CarPlay RGI、仪表路线引导、Java HMI、电话页和 MMI 输入桥接等核心上游实现。 |
+| **黑米豆** | 触控点（MMI 触控板当鼠标）实现 | CarPlay 主屏圆点光标、触控板/旋钮输入映射与触摸注入；本项目在其捐赠的实现基础上完成三套 HMI 的集成。 |
 | **Allemon** | [mib2-carplay-rgi-altscreen](https://github.com/Allemon/mib2-carplay-rgi-altscreen) | CarPlay RGI 转向箭头渲染器及仪表路线引导渲染的重要基础。 |
 | **OneB1t** | [VcMOSTRenderMqb](https://github.com/OneB1t/VcMOSTRenderMqb) | MQB Virtual Cockpit / MOST 自定义渲染研究的重要基础。 |
 | **fifthBro** | [mh2p-cluster](https://github.com/fifthBro/mh2p-cluster) | QNX HMI 捕获、GPU crop、zoom 和 pan 等实现思路的重要参考。 |
@@ -304,7 +308,7 @@ MMI-Cockpit-Carplay/        运行状态、原厂备份和日志
 - 上游代码、二进制、资源和文档仍归各自作者所有，并继续遵循其原始许可证与版权声明。
 - 本项目不会重新授权任何第三方组件；引用、修改和再分发时请同时遵守各上游仓库的许可证。
 
-相关许可证和第三方声明见 [LICENSE](LICENSE)、
+相关许可证和第三方声明见 [LICENSE-INDEX.md](LICENSE-INDEX.md)、[LICENSE](LICENSE)、
 [Toolbox/carplay_alt_screen/NOTICE.md](Toolbox/carplay_alt_screen/NOTICE.md)
 以及各运行目录中的许可文件。
 
