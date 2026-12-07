@@ -29,7 +29,7 @@ Required Notice: Licensed under the PolyForm Noncommercial License 1.0.0 with th
 各部分之间的关系：
 
 - 第二屏 hook、显示进程和脚本是独立程序，不包含也不链接 GPL-3.0 部分的代码。它们与 GPL-3.0 部分只通过原车进程、共享内存、文件和本机网络端口交换数据。安装包把这些独立程序放在一起分发，属于 GPL-3.0 第 5 条所说的聚合。
-- GPL-3.0 部分的源码在 https://github.com/yuedizhibo/MHI2Q-CarPlay-AltScreen 公开，与安装包版本对应。Java HMI 基线 JAR（`hmi/vendor/`）中有一部分类不是从 `hmi/src/` 编译的：其中能在 Luka 仓库找到对应版本的，源码放在 `hmi/vendor/src/`；ClusterService、CombiMapController、DisplayManagerMIB2High 的基线版本和 CarPlayScreenMonitor 的对应源码暂缺。逐个类的说明见 `hmi/vendor/SOURCES.md`。任何人都可以按 GPL-3.0 使用、修改和再分发 GPL-3.0 部分。
+- GPL-3.0 部分的源码在 https://github.com/yuedizhibo/MHI2Q-CarPlay-AltScreen 公开，与安装包版本对应。Java HMI 基线 JAR 中有一部分类不是从本仓库源码编译的（来自车机原厂或上游基线）：其中能在 Luka 仓库找到对应版本的，源码见对应上游仓库；ClusterService、CombiMapController、DisplayManagerMIB2High 的基线版本和 CarPlayScreenMonitor 的对应源码暂缺。逐类说明与获取方式见 `hmi/SOURCES.md`。任何人都可以按 GPL-3.0 使用、修改和再分发 GPL-3.0 部分。
 
 版权：
 
@@ -63,7 +63,7 @@ Full license texts:
 How the parts relate:
 
 - The second-screen hook, the display process and the scripts are independent programs. They neither contain nor link the code of the GPL-3.0 parts, and they exchange data with the GPL-3.0 parts only through the stock head-unit processes, shared memory, files and local network ports. The installation package distributes these independent programs together as an aggregate in the sense of GPL-3.0 section 5.
-- The source code of the GPL-3.0 parts is published at https://github.com/yuedizhibo/MHI2Q-CarPlay-AltScreen , matching each installation package. Some classes in the Java HMI baseline JAR (`hmi/vendor/`) are not compiled from `hmi/src/`. Where a matching version exists in Luka's repository, its source is in `hmi/vendor/src/`; matching source for the baseline versions of ClusterService, CombiMapController and DisplayManagerMIB2High, and for CarPlayScreenMonitor, is not yet available. See `hmi/vendor/SOURCES.md` for each class. Anyone may use, modify and redistribute the GPL-3.0 parts under GPL-3.0.
+- The source code of the GPL-3.0 parts is published at https://github.com/yuedizhibo/MHI2Q-CarPlay-AltScreen , matching each installation package. Some classes in the Java HMI baseline JAR are not compiled from this repository's sources (they come from the head-unit stock files or an upstream baseline). Where a matching version exists in Luka's repository, its source is in that upstream repository; matching source for the baseline versions of ClusterService, CombiMapController and DisplayManagerMIB2High, and for CarPlayScreenMonitor, is not yet available. See `hmi/SOURCES.md` for each class and how to obtain it. Anyone may use, modify and redistribute the GPL-3.0 parts under GPL-3.0.
 
 Copyright:
 

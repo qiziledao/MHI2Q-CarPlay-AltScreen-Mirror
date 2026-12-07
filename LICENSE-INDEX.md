@@ -22,7 +22,9 @@
    README 中"源码公开"指的是可以查看、学习和非商业使用，不等同于开源许可。
 2. **GPL 源码获取**：GPL-3.0 部分的源码在公开上游仓库和本仓库的
    `Toolbox/carplay_alt_screen/hmi/config-ui/src/` 提供；少数基线类暂未附带源码，
-   清单见 [Toolbox/carplay_alt_screen/NOTICE.md](Toolbox/carplay_alt_screen/NOTICE.md)。
+   清单与获取方式见
+   [Toolbox/carplay_alt_screen/hmi/SOURCES.md](Toolbox/carplay_alt_screen/hmi/SOURCES.md)
+   与 [Toolbox/carplay_alt_screen/NOTICE.md](Toolbox/carplay_alt_screen/NOTICE.md)。
 3. **触控点来源**：实现由 黑米豆 提供并集成进 GPL-3.0 的 HMI 部分，仓库内只有
    编译后的类。第三方再分发或二次开发前，请先联系原作者确认授权与源码获取方式。
 4. **第三方素材**：Audi / VW 商标、开机动画和部分音频属于各自权利人；本仓库仅为

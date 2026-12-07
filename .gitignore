@@ -9,3 +9,8 @@ MMI-Cockpit-Carplay/
 Backup/
 temp.anim
 
+*.img
+*.7z
+*.rar
+tmp/
+.docx_qa/
