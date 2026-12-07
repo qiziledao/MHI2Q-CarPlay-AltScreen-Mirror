@@ -14,6 +14,7 @@ Required Notice: Licensed under the PolyForm Noncommercial License 1.0.0 with th
 | 第二屏显示进程 | `Toolbox/carplay_alt_screen/mirror_display/`，包括 `release/` 中的程序和脚本 | 本项目开发；显示后端最初取自 Lanye-z 的 MMI Mirror | PolyForm Noncommercial 1.0.0 + 附加条款；MMI Mirror 原始代码仍为 Unlicense（见 `mirror_display/release/LICENSE.MMI-MIRROR`） |
 | 安装、恢复、诊断脚本，绿色菜单，构建与校验脚本，说明文档 | `Toolbox/scripts/` 中本项目的脚本、`Toolbox/GEM/mqb-carplayAltScreen.esd`、`Tools/`、根目录的构建与校验脚本、`README.md`、`README_EN.md` | 本项目原创 | PolyForm Noncommercial 1.0.0 + 附加条款 |
 | Java HMI，含仪表电话页 | `Toolbox/carplay_alt_screen/hmi/`，包括 `carplay_hook-basevideo3.jar` 和 `vendor/` | 基于 Luka 的 mib2q-carplay-rgi，包含本项目新增和修改的类；仪表电话页移植自 Luka | GPL-3.0 |
+| 触控点 HMI 类 | `Toolbox/carplay_alt_screen/hmi/touchpoint/`（`carplay_hook-touchpoint-donor.jar` 与合并脚本） | 黑米豆捐赠（MHI2Q 5.0.8 touchbutton 分支），经 V4.2 测试树转入 | GPL-3.0 |
 | RGI 原生模块，含电话 iAP2 模块 | `Toolbox/carplay_alt_screen/rgi_native/`、`rgi_meta/libcarplay_rgi_meta.so` | 基于 Luka 的 mib2q-carplay-rgi，包含本项目新增和修改的文件 | GPL-3.0 |
 | RGI 转向箭头渲染器 | `Toolbox/carplay_alt_screen/rgi_renderer/`，包括 `maneuver_render` | 基于 Allemon 的 mib2-carplay-rgi-altscreen 和 Luka 的 mib2q-carplay-rgi，包含本项目新增和修改的文件 | GPL-3.0 |
 | 上游 MIB2 Toolbox 相关文件 | SD 卡上 MIB2 Toolbox 自身的文件 | jilleb/mib2-toolbox | MIT（见仓库根目录 `LICENSE.TOOLBOX-MIT`） |
@@ -36,6 +37,7 @@ Required Notice: Licensed under the PolyForm Noncommercial License 1.0.0 with th
 - Java HMI 与 RGI 中 Luka 的代码：Copyright (c) 2026 LuKa (@LuKa_dev)，见各源文件头部
 - RGI 渲染器中 Allemon 的代码：版权归 Allemon 所有，见 https://github.com/Allemon/mib2-carplay-rgi-altscreen
 - GPL-3.0 部分中本项目新增和修改的代码：Copyright (c) 2026 yuedizhibo，按 GPL-3.0 发布
+- 触控点（`com/luka/carplay/touchpoint/*`、`CursorController` 的 POINT 模式）：Copyright 归 黑米豆 所有，见 donor JAR 的 BUILD_INFO 记录
 
 ## English
 

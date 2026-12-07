@@ -1255,7 +1255,7 @@ mkdir -p "$cfg_ui_dir/sd" "$cfg_ui_dir/car"
 cp "$PACKAGE/config.ini" "$cfg_ui_dir/sd/config.ini"
 cp "$PACKAGE/config.ini" "$cfg_ui_dir/car/config.ini"
 cfg_ui_rc=0
-for kv in "rgi opacity 0.500" "rgi black_frame 0" "screen fps 30" "card position left" "rgi pack glass-card"; do
+for kv in "rgi opacity 0.500" "rgi black_frame 0" "screen fps 30" "card position left" "rgi pack glass-card" "touchpad touchpoint true" "touchpad speed 75"; do
     set -- $kv
     ALT111_COCKPIT_DIR="$cfg_ui_dir/car" ALT111_SD_ROOTS="$cfg_ui_dir/sd" \
     ALT111_MIRROR_TMP_ROOT="$cfg_ui_dir" \
@@ -1438,6 +1438,8 @@ if [ "$(sed -n 's/^jar_size=//p' "$hmi_info")" = "$hmi_size" ] &&
    assert_contains "$case_dir/hmi-javap.txt" "自定义 RGI 包" &&
    assert_contains "$case_dir/hmi-javap.txt" "第二屏开机动画" &&
    assert_contains "$case_dir/hmi-javap.txt" "第二屏开机语音" &&
+   assert_contains "$case_dir/hmi-javap.txt" "触控点（触控板当鼠标）" &&
+   assert_contains "$case_dir/hmi-javap.txt" "触控点速度" &&
    assert_contains "$case_dir/hmi-javap.txt" "Audi 四环"; then
     ok
 else
@@ -1476,7 +1478,7 @@ if command -v javac >/dev/null 2>&1 &&
        > "$case_dir/menu-bank-test.txt" 2>&1 &&
    java -cp "$menu_test_dir:$menu_stock:$menu_jar" UiContractTest \
        > "$case_dir/menu-ui-test.txt" 2>&1 &&
-   assert_contains "$case_dir/menu-bank-test.txt" "MENU_BANK=PASS ids=36 v6=36" &&
+   assert_contains "$case_dir/menu-bank-test.txt" "MENU_BANK=PASS ids=38 v6=38" &&
    assert_contains "$case_dir/menu-ui-test.txt" "UI_CONTRACT=PASS texts=50"; then
     menu_test_ok=1
 fi
@@ -1576,6 +1578,81 @@ if assert_contains "$case_dir/ui-show.txt" "native MMI page applies automaticall
     ok
 else
     bad "native-menu helper hint mismatch"
+fi
+
+begin_case "Direct-display HMI JAR carries the donated touchpoint classes"
+tp_jar="$PACKAGE/Toolbox/carplay_alt_screen/hmi/carplay_hook-basevideo3.jar"
+tp_count=$(jar tf "$tp_jar" | grep -c '^com/luka/carplay/touchpoint/.*\.class$' || true)
+javap -classpath "$tp_jar" -p com.luka.carplay.cursor.CursorController > "$case_dir/tp-cursor.txt" 2>&1
+javap -classpath "$tp_jar" -p com.luka.carplay.CarPlayHook > "$case_dir/tp-hook.txt" 2>&1
+javap -classpath "$tp_jar" -p com.luka.carplay.touchpoint.TouchPointEngine > "$case_dir/tp-engine.txt" 2>&1
+javap -classpath "$tp_jar" -c -p com.luka.carplay.touchpoint.TouchPointEngine > "$case_dir/tp-engine-code.txt" 2>&1
+if [ "$tp_count" = 35 ] &&
+   jar tf "$tp_jar" | grep -q '^com/luka/carplay/cursor/CursorController\$PointerInput.class$' &&
+   assert_contains "$case_dir/tp-cursor.txt" "MODE_POINT" &&
+   assert_contains "$case_dir/tp-hook.txt" "framework()" &&
+   assert_contains "$case_dir/tp-engine.txt" "onCarPlayDeactivate" &&
+   [ "$(grep -c 'TouchpadSpeed.pixelsPerUnit' "$case_dir/tp-engine-code.txt")" = 2 ] &&
+   jar tf "$tp_jar" | grep -q '^com/luka/carplay/touchpoint/TouchpadSpeed.class$' &&
+   assert_contains "$PACKAGE/Toolbox/scripts/altscreen_install_transaction.sh" "altscreen_config_touchpad.sh" &&
+   assert_contains "$PACKAGE/Toolbox/scripts/altscreen_chain_test.sh" "altscreen_config_touchpad.sh"; then
+    ok
+else
+    bad "touchpoint classes or install lists are missing"
+fi
+
+begin_case "MMI Mirror and RGI HMI JARs carry and wire the touchpoint"
+stage2_ok=1
+for stage2_jar in \
+    "$PACKAGE/Toolbox/apps/mmi-mirror/carplay_hook-unified.jar" \
+    "$PACKAGE/Toolbox/apps/carplay-rgi/carplay_hook.jar"; do
+    stage2_tp=$(jar tf "$stage2_jar" | grep -c '^com/luka/carplay/touchpoint/.*\.class$' || true)
+    javap -classpath "$stage2_jar" -c -p com.luka.carplay.CarPlayHook \
+        > "$case_dir/stage2-hook.txt" 2>&1 || stage2_ok=0
+    javap -classpath "$stage2_jar" -c -p com.luka.carplay.touchpoint.TouchPointEngine \
+        > "$case_dir/stage2-engine.txt" 2>&1 || stage2_ok=0
+    [ "$stage2_tp" = 35 ] || stage2_ok=0
+    grep -q 'TouchpadLifecycle.onActivate' "$case_dir/stage2-hook.txt" || stage2_ok=0
+    grep -q 'TouchpadLifecycle.onDeactivate' "$case_dir/stage2-hook.txt" || stage2_ok=0
+    [ "$(grep -c 'TouchpadSpeed.pixelsPerUnit' "$case_dir/stage2-engine.txt")" = 2 ] || stage2_ok=0
+    grep -q 'CarPlayHook.getFrameworkAccess' "$case_dir/stage2-engine.txt" || stage2_ok=0
+    jar tf "$stage2_jar" | grep -q '^com/luka/carplay/framework/StateFile.class$' || stage2_ok=0
+    jar tf "$stage2_jar" | grep -q '^com/luka/carplay/connectivity/CarPlayConfigUi.class$' || stage2_ok=0
+done
+if [ "$stage2_ok" = 1 ]; then
+    ok
+else
+    bad "stage-2 HMI JARs are missing touchpoint classes or lifecycle wiring"
+fi
+
+begin_case "Touchpoint merge rechecks the donor baseline"
+cp "$tp_jar" "$case_dir/tp-merge.jar"
+JAR=${JAR:-jar} /bin/sh "$PACKAGE/Toolbox/carplay_alt_screen/hmi/touchpoint/MERGE-TOUCHPOINT.sh" \
+    "$case_dir/tp-merge.jar" > "$case_dir/tp-merge.txt" 2>&1
+if assert_contains "$case_dir/tp-merge.txt" "MERGE_TOUCHPOINT=PASS classes=42" &&
+   [ "$(jar tf "$case_dir/tp-merge.jar" | grep -c '^com/luka/carplay/touchpoint/.*\.class$' || true)" = 35 ]; then
+    ok
+else
+    bad "touchpoint merge script failed on the current HMI JAR"
+fi
+
+begin_case "Touchpad module writes state from config.ini"
+tp_root="$case_dir/tp-root"
+mkdir -p "$tp_root/bin/mirror" "$tp_root/state" "$tp_root/tmp"
+cp "$PACKAGE/Toolbox/carplay_alt_screen/mirror_display/release/altscreen_config"*.sh "$tp_root/bin/mirror/"
+printf '%s\n' '[touchpad]' 'touchpoint = true' > "$tp_root/config.ini"
+ALT111_RUNTIME_DIR="$tp_root" ALT111_MIRROR_TMP_ROOT="$tp_root/tmp" \
+    /bin/sh "$tp_root/bin/mirror/altscreen_config.sh" resolve > "$case_dir/tp-resolve.txt" 2>&1
+tp_on=$(grep -c '^touchpoint=on$' "$tp_root/state/touchpad.conf" 2>/dev/null || true)
+printf '%s\n' '[touchpad]' 'touchpoint = false' > "$tp_root/config.ini"
+ALT111_RUNTIME_DIR="$tp_root" ALT111_MIRROR_TMP_ROOT="$tp_root/tmp" \
+    /bin/sh "$tp_root/bin/mirror/altscreen_config.sh" resolve > /dev/null 2>&1
+tp_off=$(grep -c '^touchpoint=off$' "$tp_root/state/touchpad.conf" 2>/dev/null || true)
+if assert_contains "$case_dir/tp-resolve.txt" "CONFIG_TOUCHPAD result=ok touchpoint=on" &&
+   [ "$tp_on" = 1 ] && [ "$tp_off" = 1 ]; then
+    ok
+else
+    bad "touchpad module did not publish on/off state"
 fi
 
 cleanup_case

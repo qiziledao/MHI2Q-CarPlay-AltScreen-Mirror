@@ -99,7 +99,8 @@ public final class CarPlayConfigUi {
         2500915, 2500916, 2500917, 2500918, 2500919,
         2500920, 2500921, 2500922, 2500923, 2500924,
         2500925, 2500926, 2500927, 2500928, 2500929,
-        2500930, 2500931, 2500932, 2500933, 2500934, 2500935
+        2500930, 2500931, 2500932, 2500933, 2500934, 2500935, 2500936,
+        2500937
     };
     private static final int MODEL_COUNT = MODELS.length;
 
@@ -268,7 +269,16 @@ public final class CarPlayConfigUi {
         "暂不可用",
         "暂不可用",
         "音频段参与安全测量；当前版本禁止修改，避免第二屏 Shader 解码失效。",
-        "科技风·网格"
+        "科技风·网格",
+
+        "触控点（触控板当鼠标）",
+        "CarPlay 连接后，手指在 MMI 触控板上滑动会移动屏幕上的圆点，轻点或按旋钮等于点击屏幕；开关后需重启车机并重连一次 CarPlay。",
+        "触控点速度",
+        "慢（30%）",
+        "标准（50%）",
+        "快（75%）",
+        "很快（100%）",
+        "选择触控板移动圆点的速度；改动后重新连接一次 CarPlay 生效。"
     };
 
     private static final int IDX_MODE = 0;
@@ -307,6 +317,8 @@ public final class CarPlayConfigUi {
     private static final int IDX_RGI_STYLE = 33;
     private static final int IDX_RGI_FREE_X = 34;
     private static final int IDX_RGI_FREE_Y = 35;
+    private static final int IDX_TOUCH = 36;
+    private static final int IDX_TOUCH_SPEED = 37;
 
     private static final String[] RESOLUTIONS = new String[]{
         "1440x455", "1920x607", "1280x404", "1152x364", "720x228", "1840x581"
@@ -424,12 +436,15 @@ public final class CarPlayConfigUi {
     private static final String[] BOOT_ANIMATION_VALUES = new String[]{
         "audi", "tech", "stock"
     };
+    private static final String[] TOUCH_SPEED_VALUES = new String[]{
+        "30", "50", "75", "100"
+    };
 
     private static final int[] DEFAULTS = new int[]{
         0, 1, 0, 0, 0, 0, 0, 100, 1, 1,
         0, 20, 20, 0, 0, 0, 0, 1, 1, 0, 0,
         100, 100, 80, 80,
-        149, 21, 149, 21, 748, 61, 0, 177, 0, 1, 1
+        149, 21, 149, 21, 748, 61, 0, 177, 0, 1, 1, 1, 2
     };
     private static final int[] VALUES = new int[MODEL_COUNT];
     private static final ChoiceModel[] choiceModels = new ChoiceModel[MODEL_COUNT];
@@ -775,6 +790,10 @@ public final class CarPlayConfigUi {
             VALUES[IDX_RGI_STYLE] = match(value, RGI_STYLE_VALUES, 0);
         } else if ("siri".equals(section) && "short_press".equals(key)) {
             VALUES[IDX_SIRI] = bool(value) ? 1 : 0;
+        } else if ("touchpad".equals(section) && "touchpoint".equals(key)) {
+            VALUES[IDX_TOUCH] = bool(value) ? 1 : 0;
+        } else if ("touchpad".equals(section) && "speed".equals(key)) {
+            VALUES[IDX_TOUCH_SPEED] = match(value, TOUCH_SPEED_VALUES, 2);
         } else if ("startup_logo".equals(section) && "enabled".equals(key)) {
             VALUES[IDX_BOOT_SCREEN] = bool(value) ? 1 : 0;
         } else if ("startup_logo".equals(section) && "animation".equals(key)) {
@@ -862,6 +881,12 @@ public final class CarPlayConfigUi {
                     log("startup-logo setting saved but runtime restart failed");
                 }
             }
+        } else if (index == IDX_TOUCH_SPEED) {
+            String[] pair = setting(index, value);
+            ok = run(new String[]{
+                "/bin/sh", CFG_HELPER, "cycle", pair[0], pair[1], pair[2]
+            });
+            if (ok) statusText = TEXT_BASE + 46;
         } else if (index == IDX_RGI_FREE_X || index == IDX_RGI_FREE_Y) {
             String axis = index == IDX_RGI_FREE_X ? "x" : "y";
             if (value == 3) {
@@ -901,7 +926,7 @@ public final class CarPlayConfigUi {
             ok = run(new String[]{
                 "/bin/sh", CFG_HELPER, "cycle", pair[0], pair[1], pair[2]
             });
-            if (ok && index != IDX_SIRI) {
+            if (ok && index != IDX_SIRI && index != IDX_TOUCH) {
                 if (VALUES[IDX_MODE] == 1) {
                     statusText = TEXT_BASE + 49;
                 } else if (run(new String[]{
@@ -1121,6 +1146,14 @@ public final class CarPlayConfigUi {
         if (index == IDX_BOOT_VOICE) {
             return new String[]{"startup_voice", "mode",
                 STARTUP_VOICE_VALUES[value]};
+        }
+        if (index == IDX_TOUCH) {
+            return new String[]{"touchpad", "touchpoint",
+                value != 0 ? "true" : "false"};
+        }
+        if (index == IDX_TOUCH_SPEED) {
+            return new String[]{"touchpad", "speed",
+                TOUCH_SPEED_VALUES[value]};
         }
         return new String[]{"siri", "short_press", value != 0 ? "true" : "false"};
     }
@@ -2098,6 +2131,21 @@ public final class CarPlayConfigUi {
             register(screen, IDX_SIRI, siriItem);
             pageMenu.addWithPosition(siriItem, pos++);
             menuItems[IDX_SIRI] = siriItem;
+
+            MenuItemController touchpadItem = checkbox(terminal, IDX_TOUCH,
+                TEXT3_BASE + 14, TEXT3_BASE + 15, 2509988);
+            register(screen, IDX_TOUCH, touchpadItem);
+            pageMenu.addWithPosition(touchpadItem, pos++);
+            menuItems[IDX_TOUCH] = touchpadItem;
+
+            MenuItemController touchSpeedItem = combo(terminal,
+                IDX_TOUCH_SPEED, TEXT3_BASE + 16,
+                new int[]{TEXT3_BASE + 17, TEXT3_BASE + 18,
+                    TEXT3_BASE + 19, TEXT3_BASE + 20},
+                TEXT3_BASE + 21, 2509989);
+            register(screen, IDX_TOUCH_SPEED, touchSpeedItem);
+            pageMenu.addWithPosition(touchSpeedItem, pos++);
+            menuItems[IDX_TOUCH_SPEED] = touchSpeedItem;
 
 
             MenuItemController customPackItem = combo(terminal, IDX_CUSTOM_PACK,

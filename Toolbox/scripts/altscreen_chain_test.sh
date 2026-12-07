@@ -187,7 +187,7 @@ validate_runtime_sources(){
         [ -s "$src" ] || { echo "FAIL: runtime companion missing/empty: $src" >&2; return 1; }
         case "$name" in *.sh) sh -n "$src" || { echo "FAIL: runtime companion shell syntax: $name" >&2; return 1; } ;; esac
     done
-    for name in carplay-alt111-mirror-display start_vehicle.sh stop_vehicle.sh stream_supervisor.sh rgi_supervisor.sh altscreen_config.sh altscreen_config_screen.sh altscreen_config_card.sh altscreen_config_rgi.sh altscreen_config_siri.sh BUILD_INFO.txt LICENSE.MMI-MIRROR SHA256SUMS; do
+    for name in carplay-alt111-mirror-display start_vehicle.sh stop_vehicle.sh stream_supervisor.sh rgi_supervisor.sh altscreen_config.sh altscreen_config_screen.sh altscreen_config_card.sh altscreen_config_rgi.sh altscreen_config_siri.sh altscreen_config_touchpad.sh BUILD_INFO.txt LICENSE.MMI-MIRROR SHA256SUMS; do
         [ -s "$MIRROR_SD/$name" ] || { echo "FAIL: integrated direct-display sidecar missing/empty: $MIRROR_SD/$name" >&2; return 1; }
     done
     grep -Fq 'release_binary_status=PRIVATE111_DIRECT_DISPLAY_V3_5' "$MIRROR_SD/BUILD_INFO.txt" 2>/dev/null &&
@@ -207,6 +207,7 @@ validate_runtime_sources(){
     sh -n "$MIRROR_SD/altscreen_config_card.sh" || return 1
     sh -n "$MIRROR_SD/altscreen_config_rgi.sh" || return 1
     sh -n "$MIRROR_SD/altscreen_config_siri.sh" || return 1
+    sh -n "$MIRROR_SD/altscreen_config_touchpad.sh" || return 1
     printf '%s\n' '{"carplay":{"envs":[]}}' |
         awk -v validate=1 -f "$SD_SCRIPTS/altscreen_preload.awk" >/dev/null || return 1
     return 0
@@ -279,7 +280,7 @@ install_runtime_scripts(){
         }
     done
     ensure_dirs "$RUNTIME_STAGE/bin/mirror" || { rm -rf "$RUNTIME_STAGE" 2>/dev/null || true; mount_app_ro >/dev/null 2>&1 || true; return 1; }
-    for name in carplay-alt111-mirror-display start_vehicle.sh stop_vehicle.sh stream_supervisor.sh rgi_supervisor.sh altscreen_config.sh altscreen_config_screen.sh altscreen_config_card.sh altscreen_config_rgi.sh altscreen_config_siri.sh BUILD_INFO.txt LICENSE.MMI-MIRROR SHA256SUMS; do
+    for name in carplay-alt111-mirror-display start_vehicle.sh stop_vehicle.sh stream_supervisor.sh rgi_supervisor.sh altscreen_config.sh altscreen_config_screen.sh altscreen_config_card.sh altscreen_config_rgi.sh altscreen_config_siri.sh altscreen_config_touchpad.sh BUILD_INFO.txt LICENSE.MMI-MIRROR SHA256SUMS; do
         [ -f "$MIRROR_SD/$name" ] || continue
         cp "$MIRROR_SD/$name" "$RUNTIME_STAGE/bin/mirror/$name" &&
         cmp -s "$MIRROR_SD/$name" "$RUNTIME_STAGE/bin/mirror/$name" || {

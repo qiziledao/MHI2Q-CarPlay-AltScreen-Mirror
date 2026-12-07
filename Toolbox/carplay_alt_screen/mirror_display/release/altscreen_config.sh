@@ -53,7 +53,7 @@ case "$SD_WAIT" in ''|*[!0-9]*) SD_WAIT=60 ;; esac
 # in-car packs (cfg_sync_rgi).
 RGI_RECHECK=${ALT111_CONFIG_RGI_RECHECK_S:-1}
 case "$RGI_RECHECK" in ''|*[!0-9]*) RGI_RECHECK=1 ;; esac
-CONFIG_MODULES="screen card rgi siri"
+CONFIG_MODULES="screen card rgi siri touchpad"
 
 CFG_SD=""
 CFG_SOURCE=default

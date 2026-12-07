@@ -349,6 +349,27 @@ pre .h { color:var(--mute); }
     </div>
   </section>
 
+  <section class="panel sec" id="secTouch">
+    <h2>触控点 <span class="tag">[touchpad]</span></h2>
+    <div class="body">
+      <div class="ctrls">
+        <div class="field">
+          <div class="lbl">触控板当鼠标用 <code>touchpoint</code> <span class="badge" id="bTouch"></span></div>
+          <div class="inrow"><label class="switch"><input type="checkbox" id="touch"><span></span></label><span id="touchTxt"></span></div>
+          <div class="raw" id="rTouch"></div>
+          <div class="help">打开后，手指在 MMI 触控板上滑动会在 CarPlay 主屏移动圆点光标；轻点触控板或在圆点处按旋钮等于点击屏幕。只在中央屏 1024x480、触控板 1024x1024 的车上生效，其它车型自动按关闭处理。实验功能，修改后需重启车机并重连一次 CarPlay。</div>
+        </div>
+        <div class="field">
+          <div class="lbl">圆点移动速度 <code>speed</code> <span class="badge" id="bTouchSpeed"></span></div>
+          <div class="inrow"><span class="seg" id="touchSpeed"><button data-v="30">慢 30%</button><button data-v="50">标准 50%</button><button data-v="75">快 75%</button><button data-v="100">很快 100%</button></span></div>
+          <div class="raw" id="rTouchSpeed"></div>
+          <div class="help">百分比越大移动越快；75（快）为默认，50 与最初版本一致，可填 20-150 之间的整数。改动后重新连接一次 CarPlay 生效。</div>
+        </div>
+      </div>
+      <div class="prev"><p class="cap" style="margin-top:0">默认开启。关闭后触控板仍是原来的上下左右焦点移动；旋钮、摇杆和方向盘按键在任何设置下都不变。</p></div>
+    </div>
+  </section>
+
   <section class="panel sec">
     <h2>车机开机后实际写入的结果 <span class="tag">state/*.conf</span></h2>
     <div class="prev">
@@ -379,7 +400,7 @@ pre .h { color:var(--mute); }
       </ul>
     </div>
   </section>
-  <div class="foot">离线单文件工具，规则与 V4.1 开机配置框架（altscreen_config_card/screen/rgi/siri.sh）一致。</div>
+  <div class="foot">离线单文件工具，规则与 V4.1 开机配置框架（altscreen_config_card/screen/rgi/siri/touchpad.sh）一致。</div>
 </div>
 
 <div class="overlay hidden" id="ov" role="dialog" aria-modal="true" aria-labelledby="ovTitle">
@@ -398,7 +419,8 @@ pre .h { color:var(--mute); }
 ; ============================================================================
 ;
 ; 绿色菜单只有一个 INSTALL：手机转向卡片、第二屏画面、RGI 转向箭头和 Siri 短按
-; 都在本文件里设置，按功能分成 [card] [screen] [rgi] [siri] 四节，互不影响。
+; 都在本文件里设置，按功能分成 [card] [screen] [rgi] [siri] [touchpad]
+; [startup_logo] [startup_voice] 各节，互不影响。
 ; RGI 自定义转向卡片包不在本文件配置：把按我们规范做好的 RGI 包放到 SD 卡的
 ; RGI 文件夹里，程序会自动扫描并加载（规范见 RGI/ 文件夹）。检测到自定义 RGI
 ; 包时默认启用，下面内置箭头设置被忽略，以 RGI 包为准。custom_pack=off 可明确
@@ -564,6 +586,38 @@ black_frame = 1
 ;   接受：true / false （布尔）
 ;   默认：true（开启）
 short_press = true
+
+
+[touchpad]
+
+; ---- 触控点（触控板当鼠标用，实验功能） -----------------------------------
+; 打开后，手指在 MMI 触控板上滑动时，CarPlay 主屏上会出现一个圆点光标：
+;   单指滑动      移动圆点（慢滑精细，快滑走得远）
+;   轻点触控板    在圆点处点一下（等于在手机屏幕上点）
+;   按下旋钮/触控板  在圆点处点击（圆点 10 秒内用过才算，否则仍是原车的确认键）
+;   双指左右滑    主屏翻页；双指上下滑：滚动圆点下面那一列
+; 圆点 3 秒不动自动隐藏。
+; 关闭时触控板和以前一样：滑动是在 CarPlay 里上下左右移动焦点框。
+; 只在中央屏为 Audi MMI 1024x480、触控板 1024x1024 的车上生效（A4 等 B9 平台）；
+; 其它车型、或手机连接时没有协商到触摸屏，会自动按「关闭」处理，不影响使用。
+; 旋钮、摇杆和方向盘按键在任何设置下都不变。
+; 修改后需重启车机，并重新连接一次 CarPlay 才会生效。
+; 【实验功能】由 黑米豆 提供实现，尚未实车验证；默认开启，如遇异常改回 false 即可。
+;   接受：true / false （布尔）
+;   默认：true（开启）
+touchpoint = true
+
+; ---- 触控点速度 ----------------------------------------------------------
+; 触控板移动圆点的速度，百分比，数值越大越快。
+;   30  慢：适合精细点选
+;   50  标准（和最初的触控点速度一致）
+;   75  快（默认）
+;   100 很快
+; 改动后重新连接一次 CarPlay 生效；范围外的值按 20-150 夹取。
+;   接受：20 - 150 的整数
+;   默认：75（快）
+speed = 75
+
 
 [startup_logo]
 
@@ -736,6 +790,18 @@ function evaluate(p, pack) {
     const s = iniGet(p, "siri", "short_press");
     const b = cfgBool(s.v, 1);
     r.siri = { short_press: b.v ? "on" : "off", raw: s, bad: b.bad ? "short_press" : "" };
+  }
+  { /* touchpad */
+    const t = iniGet(p, "touchpad", "touchpoint");
+    const sp = iniGet(p, "touchpad", "speed");
+    const b = cfgBool(t.v, 1);
+    let speedPct = 75;
+    if (sp.v !== "") {
+      const n = Number(sp.v);
+      if (isFinite(n)) speedPct = Math.round(n);
+    }
+    r.touch = { touchpoint: b.v ? "on" : "off", speed: speedPct,
+                raw: { touchpoint: t, speed: sp }, bad: b.bad ? "touchpoint" : "" };
   }
   { /* startup_logo */
     const en = iniGet(p, "startup_logo", "enabled"), an = iniGet(p, "startup_logo", "animation");
@@ -1135,6 +1201,7 @@ function badKeys(R) {
   for (const k of R.screen.bad) b.add("screen." + k);
   for (const k of R.rgi.bad) b.add("rgi." + k);
   if (R.siri.bad) b.add("siri.short_press");
+  if (R.touch.bad) b.add("touchpad.touchpoint");
   return b;
 }
 function textWith(ed) { const keep = edits; edits = ed; try { return joinLines(applyEdits(original.lines)); } finally { edits = keep; } }
@@ -1241,7 +1308,7 @@ async function poll() {
 
 /* ------------------------------------------------------------------ status line, first-use overlay */
 const KEY_NAMES = { "card.enable": "显示卡片", "card.position": "卡片位置", "screen.resolution": "画面精度", "screen.fps": "帧率",
-  "screen.physical_size": "物理尺寸", "rgi.custom_pack": "自定义 RGI 包", "rgi.enable": "RGI 开关", "rgi.black_frame": "原车黑框", "rgi.opacity": "黑底透明度", "siri.short_press": "Siri 短按" };
+  "screen.physical_size": "物理尺寸", "rgi.custom_pack": "自定义 RGI 包", "rgi.enable": "RGI 开关", "rgi.black_frame": "原车黑框", "rgi.opacity": "黑底透明度", "siri.short_press": "Siri 短按", "touchpad.touchpoint": "触控点", "touchpad.speed": "触控点速度" };
 function status(st, x) {
   const M = {
     linked: ["ok", "已连接 config.ini，改了自动保存"],
@@ -1316,7 +1383,7 @@ function fileIssues(lines) {
     if (first[0] === "[") out.push(["bad", "<b>文件开头有 UTF-8 BOM，而且第一行就是节名 " + esc(first) + "：按现在的文件，车机认不出这个节，这一节的设置全部不生效。</b>下面显示的是保存后的效果：保存时（改任意一项，或点“立即保存”）会去掉 BOM，这一节就会生效。"]);
     else out.push(["info", "文件开头有 UTF-8 BOM。第一行是注释，所以不影响；保存时（改任意一项，或点“立即保存”）会去掉。"]);
   }
-  const known = { card: ["enable", "position"], screen: ["resolution", "fps", "physical_size"], rgi: ["custom_pack", "enable", "opacity", "black_frame"], siri: ["short_press"], second_screen: LEGACY.second_screen };
+  const known = { card: ["enable", "position"], screen: ["resolution", "fps", "physical_size"], rgi: ["custom_pack", "enable", "opacity", "black_frame"], siri: ["short_press"], touchpad: ["touchpoint", "speed"], second_screen: LEGACY.second_screen };
   let cur = "";
   lines.forEach((ln, i) => {
     const raw = ln.text, line = cfgLine(raw), no = i + 1;
@@ -1436,7 +1503,7 @@ function render() {
   const pk = pack.on;
   for (const id of ["rgiEnable", "rgiFrame", "opRange", "op"]) $(id).disabled = false;
   const eBad = G.bad.includes("enable"), fBad = G.bad.includes("black_frame"), oBad = G.bad.includes("opacity");
-  BADGE($("bRgiEnable"), pk ? "被自定义包接管：mode=" + G.mode : "车机：mode=" + G.mode + (eBad ? "（读不懂，按关闭）" : ""), pk ? "warn" : (eBad ? "bad" : ""));
+  BADGE($("bRgiEnable"), pk ? "被自定义包接管：mode=" + G.mode : "车机：mode=" + G.mode + (eBad ? "（读不懂，按开启）" : ""), pk ? "warn" : (eBad ? "bad" : ""));
   BADGE($("bOpacity"), pk ? "不起作用" : (G.mode === "builtin" || G.mode === "builtin_noframe" ? "车机：opacity=" + G.opacity : "RGI 关闭，不写入") + (oBad ? "（读不懂，按 1.000）" : ""), pk ? "warn" : (oBad ? "bad" : ""));
   BADGE($("bFrame"), pk ? "不起作用" : "车机：kdk_window=" + G.kdk + (fBad ? "（读不懂，按显示）" : ""), pk ? "warn" : (fBad ? "bad" : ""));
   rawNote($("rRgiEnable"), G.raw.enable); rawNote($("rFrame"), G.raw.black_frame); rawNote($("rOp"), G.raw.opacity);
@@ -1453,6 +1520,13 @@ function render() {
   $("siri").checked = R.siri.short_press === "on"; $("siriTxt").textContent = R.siri.short_press === "on" ? "开启" : "关闭";
   BADGE($("bSiri"), "车机：short_press=" + R.siri.short_press + (R.siri.bad ? "（读不懂，按开启）" : ""), R.siri.bad ? "bad" : "");
   rawNote($("rSiri"), R.siri.raw);
+  /* touchpad */
+  $("touch").checked = R.touch.touchpoint === "on"; $("touchTxt").textContent = R.touch.touchpoint === "on" ? "开启" : "关闭";
+  BADGE($("bTouch"), "车机：touchpoint=" + R.touch.touchpoint + (R.touch.bad ? "（读不懂，按开启）" : ""), R.touch.bad ? "bad" : "");
+  rawNote($("rTouch"), R.touch.raw.touchpoint);
+  setSeg("touchSpeed", String(R.touch.speed));
+  BADGE($("bTouchSpeed"), "车机：speed=" + R.touch.speed + "%", "");
+  rawNote($("rTouchSpeed"), R.touch.raw.speed);
   drawCluster(R); drawCanvas(R); drawPhys(R); drawRgi(R); drawSiri(R); drawState(R); drawDiff();
 }
 
@@ -1631,18 +1705,19 @@ function drawSiri(R) {
 }
 /* ---- the four CONFIG_* log lines exactly as the boot modules print them */
 function logLines(R, packName) {
-  const C = R.card, S = R.screen, G = R.rgi, Si = R.siri;
+  const C = R.card, S = R.screen, G = R.rgi, Si = R.siri, T = R.touch;
   return {
     screen: "CONFIG_SCREEN result=ok resolution=" + S.resolution.join("x") + " fps=" + S.fps + " physical_size=" + S.physical.join("x") + " alias=" + S.alias.join(",") + " bad=" + S.bad.join(","),
     card: "CONFIG_CARD result=ok enable=" + C.enable + " position=" + C.position + " alias=" + C.alias.join(",") + " bad=" + C.bad.join(","),
     rgi: "CONFIG_RGI result=ok mode=" + G.mode + " reason=" + G.why + " pack=" + (G.mode.startsWith("pack_") ? (packName || "") : "") + " kdk_window=" + G.kdk + " opacity=" + G.opacity + " bad=" + G.bad.join(","),
     siri: "CONFIG_SIRI result=ok short_press=" + Si.short_press + " bad=" + Si.bad,
+    touchpad: "CONFIG_TOUCHPAD result=ok touchpoint=" + T.touchpoint + " bad=" + T.bad,
   };
 }
 /* ---- state files */
 function drawState(R) {
   const src = "sd";   /* synced from the SD card at boot */
-  const C = R.card, S = R.screen, G = R.rgi, Si = R.siri;
+  const C = R.card, S = R.screen, G = R.rgi, Si = R.siri, T = R.touch;
   const blk = (name, lines, log) => "<div><div class='cap' style='margin:0 0 4px'>state/" + name + "</div><pre>" + lines.map(esc).join("\n") + "\n<span class='h'>" + esc(log) + "</span></pre></div>";
   const packName = pack.detected && pack.detected.chosen ? pack.detected.chosen.name : "<包名>";
   const L = logLines(R, packName);
@@ -1656,6 +1731,7 @@ function drawState(R) {
   rl.push("result=ok", "eof=1");
   h += blk("rgi.conf", rl, L.rgi);
   h += blk("siri.conf", ["module=siri", "version=1", "source=" + src, "short_press=" + Si.short_press, "result=ok", "eof=1"], L.siri);
+  h += blk("touchpad.conf", ["module=touchpad", "version=1", "source=" + src, "touchpoint=" + T.touchpoint, "result=ok", "eof=1"], L.touchpad);
   $("stateBox").innerHTML = h;
 }
 /* ---- diff */
@@ -1711,6 +1787,8 @@ for (const id of ["res", "phys", "fps", "op", "fpsRange", "opRange"]) $(id).addE
 $("packOn").onchange = (e) => { pack.on = e.target.checked; render(); };
 $("packFmt").onclick = (e) => { const v = e.target.dataset && e.target.dataset.v; if (v) { pack.fmt = +v; render(); } };
 $("siri").onchange = (e) => setEdit("siri", "short_press", e.target.checked ? "true" : "false");
+$("touch").onchange = (e) => setEdit("touchpad", "touchpoint", e.target.checked ? "true" : "false");
+$("touchSpeed").onclick = (e) => { const v = e.target.dataset && e.target.dataset.v; if (v) setEdit("touchpad", "speed", v); };
 document.addEventListener("click", (e) => {
   const b = e.target.closest && e.target.closest("button.suggest");
   if (!b) return;

@@ -654,7 +654,7 @@ verify_installed(){
     { log "INSTALL_VERIFY=FAIL reason=MIRROR_BINARY_MISSING"; return 1; }
   [ -x "$RUNTIME/bin/mirror/start_vehicle.sh" ] ||
     { log "INSTALL_VERIFY=FAIL reason=MIRROR_START_MISSING"; return 1; }
-  for mirror_file in carplay-alt111-mirror-display start_vehicle.sh stop_vehicle.sh stream_supervisor.sh rgi_supervisor.sh altscreen_config.sh altscreen_config_screen.sh altscreen_config_card.sh altscreen_config_rgi.sh altscreen_config_siri.sh BUILD_INFO.txt SHA256SUMS LICENSE.MMI-MIRROR; do
+  for mirror_file in carplay-alt111-mirror-display start_vehicle.sh stop_vehicle.sh stream_supervisor.sh rgi_supervisor.sh altscreen_config.sh altscreen_config_screen.sh altscreen_config_card.sh altscreen_config_rgi.sh altscreen_config_siri.sh altscreen_config_touchpad.sh BUILD_INFO.txt SHA256SUMS LICENSE.MMI-MIRROR; do
     same "$VOLUME/Toolbox/carplay_alt_screen/mirror_display/release/$mirror_file" "$RUNTIME/bin/mirror/$mirror_file" ||
       { log "INSTALL_VERIFY=FAIL reason=MIRROR_RUNTIME_MISMATCH file=$mirror_file"; return 1; }
   done

@@ -193,6 +193,12 @@ cfg_apply_hint() {
     siri.*)
       echo "Siri still requires an HMI restart."
       ;;
+    touchpad.speed)
+      echo "Pointer speed applies on the next CarPlay session; reconnect CarPlay once."
+      ;;
+    touchpad.*)
+      echo "Touchpoint is installed when the HMI starts; reboot the head unit and reconnect CarPlay once."
+      ;;
     *)
       echo "The native MMI page applies this change automatically."
       ;;
@@ -234,6 +240,8 @@ cfg_show() {
   cfg_row rgi    opacity
   cfg_row rgi    black_frame
   cfg_row siri   short_press
+  cfg_row touchpad touchpoint
+  cfg_row touchpad speed
   cfg_row startup_logo enabled
   cfg_row startup_logo animation
   echo "----------------------------------------------"
@@ -349,12 +357,16 @@ cfg_reset() {
   cfg_write siri   short_press   true     || cfg_ok=0
   cfg_write startup_logo enabled  true    || cfg_ok=0
   cfg_write startup_logo animation audi   || cfg_ok=0
+  cfg_write touchpad touchpoint  true     || cfg_ok=0
+  cfg_write touchpad speed       75       || cfg_ok=0
   [ "$cfg_ok" = 1 ] || { echo "FAILED: config.ini is not writable"; return 1; }
-  echo "All twelve values are back at their defaults."
+  echo "All fourteen values are back at their defaults."
   echo "The native MMI page applies FPS and RGI automatically."
   echo "Card on/off and position restart the second screen once to apply."
   echo "Resolution/physical-size still need one CarPlay reconnect."
   echo "The Siri default will take effect after an HMI restart."
+  echo "Touchpoint takes effect after a head-unit reboot and one CarPlay reconnect."
+  echo "Touchpoint speed takes effect after one CarPlay reconnect."
 }
 
 # ---------------------------------------------------------------- entry

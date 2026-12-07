@@ -39,17 +39,30 @@ MIRROR_JAR="$PROJECT/Toolbox/apps/mmi-mirror/carplay_hook-unified.jar"
 STABLE_JAR="$PROJECT/Toolbox/apps/carplay-rgi/carplay_hook.jar"
 CP="$STOCK:$ALT_JAR:$MIRROR_JAR"
 
+TOUCHPOINT_DIR="$PROJECT/Toolbox/carplay_alt_screen/hmi/touchpoint"
+if [ -s "$TOUCHPOINT_DIR/carplay_hook-touchpoint-donor.jar" ]; then
+    echo "Merging touchpoint classes into the HMI JARs..."
+    JAR="$JAR" sh "$TOUCHPOINT_DIR/MERGE-TOUCHPOINT.sh" "$ALT_JAR"
+    JAR="$JAR" sh "$TOUCHPOINT_DIR/MERGE-TOUCHPOINT.sh" --overlay "$MIRROR_JAR"
+    JAR="$JAR" sh "$TOUCHPOINT_DIR/MERGE-TOUCHPOINT.sh" --overlay "$STABLE_JAR"
+fi
+
 echo "Compiling V6 MMI settings UI..."
 "$JAVAC" -encoding UTF-8 -source 1.3 -target 1.2 \
     -cp "$CP" -d "$CLASSDIR" \
     "$SRC/com/luka/carplay/connectivity/CarPlayConfigUi.java" \
-    "$SRC/de/audi/tghu/connectivity/hmi/Activator.java"
+    "$SRC/de/audi/tghu/connectivity/hmi/Activator.java" \
+    "$SRC/com/luka/carplay/touchpoint/TouchpadSpeed.java" \
+    "$SRC/com/luka/carplay/touchpoint/TouchpadLifecycle.java"
 
 echo "Injecting callbacks into stock ConnectivityScreenFactory..."
 PATCH_TOOLS="$BUILD/patch-tools"
 mkdir -p "$PATCH_TOOLS"
 "$JAVAC" -source 1.8 -target 1.8 -cp "$ASM_CP" -d "$PATCH_TOOLS" \
-    "$SRC/../tools/ConnectivityScreenFactoryPatch.java"
+    "$SRC/../tools/ConnectivityScreenFactoryPatch.java" \
+    "$SRC/../tools/TouchPointSpeedPatch.java" \
+    "$SRC/../tools/TouchPointCompatPatch.java" \
+    "$SRC/../tools/OldHookTouchpointPatch.java"
 FACTORY_CLASS="$BUILD/ConnectivityScreenFactory.class"
 FACTORY_REL=de/audi/tghu/connectivity/hmi/evohigh/ConnectivityScreenFactory.class
 unzip -p "$STOCK" "$FACTORY_REL" > "$FACTORY_CLASS"
@@ -67,6 +80,21 @@ inject() {
         cd "$work"
         "$JAR" xf "$target"
         cp -R "$CLASSDIR/." .
+        TOUCHPOINT_CLASS="$work/com/luka/carplay/touchpoint/TouchPointEngine.class"
+        if [ -f "$TOUCHPOINT_CLASS" ]; then
+            "$JAVA8_HOME/bin/java" -cp "$PATCH_TOOLS:$ASM_CP" \
+                TouchPointSpeedPatch "$TOUCHPOINT_CLASS" "$TOUCHPOINT_CLASS.patched"
+            mv "$TOUCHPOINT_CLASS.patched" "$TOUCHPOINT_CLASS"
+            "$JAVA8_HOME/bin/java" -cp "$PATCH_TOOLS:$ASM_CP" \
+                TouchPointCompatPatch "$TOUCHPOINT_CLASS" "$TOUCHPOINT_CLASS.patched"
+            mv "$TOUCHPOINT_CLASS.patched" "$TOUCHPOINT_CLASS"
+            HOOK_CLASS="$work/com/luka/carplay/CarPlayHook.class"
+            if [ -f "$HOOK_CLASS" ]; then
+                "$JAVA8_HOME/bin/java" -cp "$PATCH_TOOLS:$ASM_CP" \
+                    OldHookTouchpointPatch "$HOOK_CLASS" "$HOOK_CLASS.patched"
+                mv "$HOOK_CLASS.patched" "$HOOK_CLASS"
+            fi
+        fi
         rm -f "$target"
         # Fixed mtimes keep the rebuilt JAR byte-identical across runs.
         find . -exec touch -t 198001010000.00 {} +
