@@ -7,7 +7,7 @@
 
 | 部分 | 路径 | 许可 | 许可全文 |
 | --- | --- | --- | --- |
-| 上游 MIB2 Toolbox 文件 | `Toolbox/` 中继承自 jilleb/mib2-toolbox 的部分、`Custom/`、`Modifications/` | MIT | [LICENSE](LICENSE) |
+| 上游 MIB2 Toolbox 文件 | `Toolbox/` 中继承自 jilleb/mib2-toolbox 的部分、`Custom/`、`Modifications/` | MIT | [LICENSE-TOOLBOX-MIT](LICENSE-TOOLBOX-MIT) |
 | 第二屏 hook、显示进程、安装/恢复/诊断脚本、绿色菜单、文档 | `Toolbox/carplay_alt_screen/`（`hmi/` 的 Java 部分除外）、`Toolbox/scripts/`、`Tools/`、根目录文档 | PolyForm Noncommercial 1.0.0 + 附加条款 | [LICENSE.POLYFORM-NONCOMMERCIAL-1.0.0.md](Toolbox/carplay_alt_screen/LICENSE.POLYFORM-NONCOMMERCIAL-1.0.0.md)、[LICENSE.ADDITIONAL-TERMS.md](Toolbox/carplay_alt_screen/LICENSE.ADDITIONAL-TERMS.md) |
 | Java HMI（含 V6 菜单源码与 `carplay_hook*.jar`） | `Toolbox/carplay_alt_screen/hmi/`、`Toolbox/apps/*/carplay_hook*.jar` | GPL-3.0 | [LICENSE.GPL-3.0.txt](Toolbox/carplay_alt_screen/LICENSE.GPL-3.0.txt) |
 | RGI 原生模块与转向箭头渲染器 | `Toolbox/carplay_alt_screen/rgi_meta/`、`rgi_renderer/` | GPL-3.0 | 同上 |
