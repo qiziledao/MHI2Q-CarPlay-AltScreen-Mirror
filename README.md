@@ -283,8 +283,8 @@ MMI-Cockpit-Carplay/        运行状态、原厂备份和日志
 
 - [完整中文使用与恢复说明](README-CN.md)
 - [实车测试检查清单](VEHICLE-TEST-CHECKLIST.md)
-- [发布与下载](https://github.com/yzq0931/MHI2Q-CarPlay-AltScreen-Mirror/releases)
-- [问题与反馈](https://github.com/yzq0931/MHI2Q-CarPlay-AltScreen-Mirror/issues)
+- [发布与下载](https://github.com/qiziledao/MHI2Q-CarPlay-AltScreen-Mirror/releases)
+- [问题与反馈](https://github.com/qiziledao/MHI2Q-CarPlay-AltScreen-Mirror/issues)
 - [分部分许可索引](LICENSE-INDEX.md)
 - [上游 MIB2 Toolbox 英文说明](README-UPSTREAM.md)
 
