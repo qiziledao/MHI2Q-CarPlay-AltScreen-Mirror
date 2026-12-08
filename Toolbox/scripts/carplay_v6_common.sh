@@ -1,5 +1,5 @@
 #!/bin/sh
-# Shared logging and result helpers for CarPlay V6.
+# Shared logging and result helpers for CarPlay.
 # This file is sourced by the installer, restore engine and diagnostics tools.
 
 V6_LOG_VOLUME=${V6_VOLUME:-}
@@ -127,14 +127,14 @@ v6_summary() {
 
 v6_write_recovery() {
     {
-        echo "CarPlay V6 recovery required"
+        echo "CarPlay recovery required"
         echo "time=$(date 2>/dev/null || echo unknown)"
         echo "reason=${1:-unknown}"
         echo "operation_log=$V6_LOG"
         echo
         echo "Green menu recovery:"
         echo "1. Insert the same V6 Toolbox SD card."
-        echo "2. Open MQBCoding > Customization > CarPlay V6."
+        echo "2. Open MQBCoding > Customization > CarPlay."
         echo "3. Press 'RESCUE - restore factory CarPlay' twice."
         echo "4. Wait for RESULT: SUCCESS."
         echo "5. Fully reboot the head unit."

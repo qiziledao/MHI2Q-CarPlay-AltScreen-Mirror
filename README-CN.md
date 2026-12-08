@@ -83,7 +83,7 @@ BaseVideo 所有权标记，因此不需要替换 JAR 或完整重启车机。
 5. 打开：
 
 ```text
-MQBCoding > Customization > CarPlay V6
+MQBCoding > Customization > CarPlay
 ```
 
 6. 首次安装选择：
@@ -101,7 +101,7 @@ INSTALL / UPDATE - default CarPlay display
 绿色菜单 > MQBCoding > Update Toolbox
 ```
 
-然后重新进入 `Customization > CarPlay V6`，确认打开的是当前包里的安装页，再执行
+然后重新进入 `Customization > CarPlay`，确认打开的是当前包里的安装页，再执行
 安装。旧的绿色菜单包装脚本会把车机内的旧安装流程
 和 SD 卡里的新文件混在一起；新版包装脚本会始终执行当前 SD 卡中的安装程序。
 
@@ -222,7 +222,7 @@ SD 只用于安装、卸载、恢复和日志导出：
 
 ### 绿色菜单
 
-`CarPlay V6` 绿色菜单只保留安装/更新和卸载/恢复原厂两项。旧 `CarPlay Settings`
+`CarPlay` 绿色菜单只保留安装/更新和卸载/恢复原厂两项。旧 `CarPlay Settings`
 入口会在 Toolbox 更新时删除。卸载入口需要连按两次；第一次只确认，不修改车机。
 
 菜单页面会直接提示：
@@ -325,7 +325,7 @@ Backup/<firmware>/MMIMirror/
 即使安装停在半路、完成标记尚未生成，也可以直接恢复：
 
 ```text
-MQBCoding > Customization > CarPlay V6
+MQBCoding > Customization > CarPlay
 > UNINSTALL / RESTORE FACTORY - press twice
 ```
 

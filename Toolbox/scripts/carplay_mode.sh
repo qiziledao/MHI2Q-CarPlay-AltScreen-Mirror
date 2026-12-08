@@ -1,5 +1,5 @@
 #!/bin/sh
-# CarPlay V6 mode manager.
+# CarPlay mode manager.
 #
 # CarPlay direct display (AltScreen) and MMI Mirror share the same HMI JAR,
 # CarPlay preload configuration and cluster display.  They therefore cannot run
@@ -368,7 +368,7 @@ case "$CPV6_ACTION" in
             fi
         done
         CPV6_PENDING_VALUE=$(cat "$CPV6_PENDING" 2>/dev/null || true)
-        echo "========== CarPlay V6 mode =========="
+        echo "========== CarPlay mode =========="
         echo "selected  : $CPV6_SELECTED_VALUE"
         if [ -n "$CPV6_PENDING_VALUE" ]; then
             echo "in effect : NOT YET - switch to $CPV6_PENDING_VALUE is waiting for a reboot"

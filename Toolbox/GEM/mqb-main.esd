@@ -14,7 +14,7 @@ screen   MQBCoding Main
 
 keyValue
     value    String sys 0x00000000 0
-    label    "[MQB CODING - MIB Toolbox v6.1 First Official]"
+    label    "[MQB CODING - MIB Toolbox]"
     poll     0
     
 keyValue

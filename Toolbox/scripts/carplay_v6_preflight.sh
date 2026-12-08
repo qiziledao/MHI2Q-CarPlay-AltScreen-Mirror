@@ -33,7 +33,7 @@ v6_check_file() {
     fi
 }
 
-v6_say "CarPlay V6 read-only installation preflight"
+v6_say "CarPlay read-only installation preflight"
 v6_say "1/4 Firmware and package"
 train=${CARPLAY_V6_TEST_TRAIN:-}
 if [ -z "$train" ]; then

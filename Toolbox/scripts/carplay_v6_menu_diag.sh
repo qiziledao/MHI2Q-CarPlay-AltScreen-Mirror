@@ -3,7 +3,7 @@
 set -u
 
 STATE=/tmp/carplay-v6-menu.state
-echo "CarPlay V6 native MMI menu diagnostics"
+echo "CarPlay native MMI menu diagnostics"
 echo "State file: $STATE"
 echo "----------------------------------------------"
 if [ -s "$STATE" ]; then

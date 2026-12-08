@@ -30,7 +30,7 @@ for candidate in \
     break
 done
 if [ -z "$V6_SCRIPTS" ]; then
-    echo "RESULT: FAILED - no CarPlay V6 runtime scripts found (car or SD). Nothing was changed."
+    echo "RESULT: FAILED - no CarPlay runtime scripts found (car or SD). Nothing was changed."
     exit 1
 fi
 

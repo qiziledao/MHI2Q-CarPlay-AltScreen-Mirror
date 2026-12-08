@@ -2,7 +2,7 @@
 
 > **CarPlay package:** this package combines the CarPlay display/configuration
 > runtime with MHI2Q CarPlay RGI and MMI Mirror. Install, switch and uninstall both
-> modes from `MQBCoding > Customization > CarPlay V6`.
+> modes from `MQBCoding > Customization > CarPlay`.
 >
 > All normal CarPlay options are also available in the native MMI page
 > `Connection manager > Options > About Apple CarPlay`.

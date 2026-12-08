@@ -1,5 +1,5 @@
 #!/bin/sh
-# CarPlay V6 factory restore engine.
+# CarPlay factory restore engine.
 #
 # Used by both the guarded uninstall entry and the green-menu RESCUE entry.
 # It deliberately continues after individual component uninstall failures:
@@ -98,7 +98,7 @@ if ! v6_has_any_v6_state; then
     v6_summary verification PASS
     v6_summary no_v6_state found
     V6_REBOOT_OVERRIDE=NO
-    v6_result SUCCESS "No CarPlay V6 production state was found. Nothing needed restoration."
+    v6_result SUCCESS "No CarPlay production state was found. Nothing needed restoration."
     exit 0
 fi
 
@@ -379,7 +379,7 @@ v6_has_rgi_backup() {
     return 1
 }
 
-v6_restore_say "CarPlay V6 factory restore started."
+v6_restore_say "CarPlay factory restore started."
 v6_restore_say "Reason: ${V6_RESTORE_REASON:-operator_request}"
 v6_restore_say "Trusted backup: $BACKUP"
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# altscreen_cfg_ui.sh - CarPlay V6 config UI: config.ini on the green menu.
+# altscreen_cfg_ui.sh - CarPlay config UI: config.ini on the green menu.
 #
 # The native MMI CarPlay page calls this shared writer with one explicit value.
 #
@@ -220,7 +220,7 @@ cfg_cycle() {
 
 # ---------------------------------------------------------------- rows
 cfg_show() {
-    echo "========== CarPlay V6 direct-display config =========="
+    echo "========== CarPlay direct-display config =========="
   if [ -n "$CFG_SD" ]; then
     echo "Source: SD card config.ini (survives reboot)"
     echo "Card  : $CFG_SD"

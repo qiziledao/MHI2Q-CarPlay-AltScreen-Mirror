@@ -1,5 +1,5 @@
 #!/bin/sh
-# Start MMI Mirror only when CarPlay V6 currently selects and materializes the
+# Start MMI Mirror only when CarPlay currently selects and materializes the
 # Mirror mode.  This prevents both display owners from starting together.
 set -u
 
@@ -12,7 +12,7 @@ LIVE_JAR=/mnt/app/eso/hmi/lsd/jars/carplay_hook.jar
 mode=$(cat "$SELECTED" 2>/dev/null || true)
 if [ "$mode" != mirror ]; then
     echo "REFUSED: MMI Mirror is not the selected V6 mode."
-    echo "Use CarPlay V6 > Use MMI Mirror, then fully reboot."
+    echo "Use CarPlay > Use MMI Mirror, then fully reboot."
     exit 1
 fi
 if [ -f "$ALT_MARKER" ]; then

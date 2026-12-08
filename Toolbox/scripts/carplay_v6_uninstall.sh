@@ -1,5 +1,5 @@
 #!/bin/sh
-# Restore stock CarPlay from the CarPlay V6 integrated installation.
+# Restore stock CarPlay from the CarPlay integrated installation.
 #
 # Safety: the Green Menu entry requires two presses in the same boot. The
 # legacy MMI-Cockpit-Carplay/UNINSTALL token is still accepted for automation.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Copy CarPlay V6 diagnostics to a clearly named SD-card folder.
+# Copy CarPlay diagnostics to a clearly named SD-card folder.
 set -u
 
 PATH=${PATH:+$PATH:}/proc/boot:/armle/bin:/armle/scripts:/bin:/usr/bin:/usr/sbin:/sbin:/mnt/app/armle/bin:/mnt/app/armle/sbin:/mnt/app/armle/usr/bin:/mnt/app/armle/usr/sbin:/eso/bin:/eso/bin/apps
@@ -41,7 +41,7 @@ v6_copy_tree_optional() {
     cp -R "$1/." "$v6_copy_dst/" || return 1
 }
 
-v6_say "Collecting CarPlay V6 logs into $EXPORT"
+v6_say "Collecting CarPlay logs into $EXPORT"
 v6_say "1/4 Unified V6 operation history"
 v6_copy_tree_optional "$SD/logs/v6" logs/v6
 
@@ -101,7 +101,7 @@ done
 
 v6_say "4/4 System diagnostic snapshot"
 {
-    echo "CarPlay V6 diagnostics"
+    echo "CarPlay diagnostics"
     date
     echo
     echo "mode:"

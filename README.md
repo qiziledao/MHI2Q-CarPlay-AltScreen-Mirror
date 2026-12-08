@@ -37,7 +37,7 @@
 | 车机平台 | MIB2 High / MHI2Q |
 | 固件 | `MHI2Q_CN_AUG22_P1301` |
 | 默认模式 | CarPlay 直显 |
-| 安装入口 | 绿色菜单 `CarPlay V6` |
+| 安装入口 | 绿色菜单 `CarPlay` |
 | 日常配置 | MMI 原生菜单 |
 | 恢复方式 | 安装失败自动回滚；绿色菜单可手动卸载 |
 
@@ -109,12 +109,12 @@ MQB CODING - MIB Toolbox
 > `/eso/hmi/engdefs/scripts/mqb/` 中的安装脚本，不是直接执行 SD 卡脚本。
 > 修改安装逻辑或菜单入口后，必须通过红色菜单把新脚本部署到车机。
 
-### 第二步：通过绿色菜单安装 CarPlay V6
+### 第二步：通过绿色菜单安装 CarPlay
 
 重新进入绿色菜单：
 
 ```text
-MQBCoding > Customization > CarPlay V6
+MQBCoding > Customization > CarPlay
 ```
 
 首次安装或升级选择：
@@ -146,7 +146,7 @@ RESULT: SUCCESS
 | 菜单 | 作用 |
 | --- | --- |
 | 红色菜单 / Service | 更新 Toolbox、部署 `.esd` 菜单和车机内部脚本 |
-| 绿色菜单 / GEM | 执行 CarPlay V6 安装、卸载和恢复 |
+| 绿色菜单 / GEM | 执行 CarPlay 安装、卸载和恢复 |
 
 正常流程：
 
@@ -200,7 +200,7 @@ SD 卡新包
 绿色菜单：
 
 ```text
-MQBCoding > Customization > CarPlay V6
+MQBCoding > Customization > CarPlay
 > UNINSTALL / RESTORE FACTORY - press twice
 ```
 

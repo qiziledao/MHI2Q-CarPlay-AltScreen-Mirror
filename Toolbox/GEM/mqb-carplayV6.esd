@@ -1,16 +1,16 @@
 ###########################################################################################
 #
-# CarPlay V6.1.1 Mirror Zoom RC7 - minimal Green Menu
+# CarPlay - minimal Green Menu
 #
-# Main -> MQBCoding -> Customization -> CarPlay V6
+# Main -> MQBCoding -> Customization -> CarPlay
 #
 ###########################################################################################
 
-screen "CarPlay V6" Customization
+screen "CarPlay" Customization
 
 keyValue
     value    String sys 0x00000000 0
-    label    "V6.1.1 Mirror Zoom RC7 - install, uninstall and restore"
+    label    "CarPlay - install, uninstall and restore"
     poll     0
 
 keyValue

@@ -16,7 +16,7 @@
 进入：
 
 ```text
-MQBCoding > Customization > CarPlay V6
+MQBCoding > Customization > CarPlay
 ```
 
 此时应当只看到：
@@ -283,7 +283,7 @@ STARTUP_VOICE=APPLIED
 进入绿色菜单：
 
 ```text
-MQBCoding > Customization > CarPlay V6
+MQBCoding > Customization > CarPlay
 > UNINSTALL / RESTORE FACTORY - press twice
 ```
 

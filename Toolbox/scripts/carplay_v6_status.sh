@@ -1,5 +1,5 @@
 #!/bin/sh
-# Green-menu status summary for CarPlay V6.
+# Green-menu status summary for CarPlay.
 set -u
 
 SCRIPTS_DIR=${0%/*}
@@ -23,7 +23,7 @@ else
     echo "RGI runtime    : not installed"
 fi
 echo "Settings       : Connection Manager > Options > About Apple CarPlay"
-echo "Mode controls  : MQBCoding > Customization > CarPlay V6"
+echo "Mode controls  : MQBCoding > Customization > CarPlay"
 
 status_volume=""
 for candidate in /net/mmx/fs/sda0 /net/mmx/fs/sda1 /net/mmx/fs/sdb0 /net/mmx/fs/sdb1 /fs/sda0 /fs/sda1 /fs/sdb0 /fs/sdb1; do

@@ -1,5 +1,5 @@
 #!/bin/sh
-# CarPlay V6 integrated installer.
+# CarPlay integrated installer.
 #
 # The two display runtimes replace the same HMI JAR and preload configuration,
 # so the safe installation order is:
@@ -195,7 +195,7 @@ cpv6_fail() {
     [ "${V6_INSTALL_START:-0}" -gt 0 ] && [ "$cpv6_now" -ge "$V6_INSTALL_START" ] &&
         cpv6_elapsed=$((cpv6_now - V6_INSTALL_START))
     v6_say "Elapsed: ${cpv6_elapsed}s"
-    v6_say "SAFE_ROLLBACK same SD card > Green Menu > MQBCoding > Customization > CarPlay V6 > UNINSTALL / RESTORE FACTORY (press twice)."
+    v6_say "SAFE_ROLLBACK same SD card > Green Menu > MQBCoding > Customization > CarPlay > UNINSTALL / RESTORE FACTORY (press twice)."
     if [ -n "${V6_LAST_STEP_LOG:-}" ] && [ -s "$V6_LAST_STEP_LOG" ]; then
         v6_say "Last step log: $V6_LAST_STEP_LOG"
         v6_say "----- last 20 lines -----"
@@ -219,7 +219,7 @@ cpv6_fail() {
             exit 1
         fi
         v6_summary automatic_recovery FAILED
-        v6_result RECOVERY_REQUIRED "Installation failed at ${cpv6_failure_phase}; automatic recovery also failed. Use CarPlay V6 > RESCUE immediately."
+        v6_result RECOVERY_REQUIRED "Installation failed at ${cpv6_failure_phase}; automatic recovery also failed. Use CarPlay > RESCUE immediately."
         v6_say "V6_INSTALL_OK=NO phase=$cpv6_failure_phase automatic_recovery=FAILED"
         exit 1
     fi
@@ -463,7 +463,7 @@ if cpv6_fast_path_ok; then
     v6_summary verification PASS
     printf 'V6_INSTALL_OK=YES version=6.2 build=%s mode=%s reboot_required=NO\n' \
         "$CPV6_BUILD_ID" "$CPV6_DEFAULT_MODE" >> "$V6_RESULT_FILE" 2>/dev/null || true
-    v6_result SUCCESS "No changes detected. Existing CarPlay V6 installation was verified and reused; reboot not required."
+    v6_result SUCCESS "No changes detected. Existing CarPlay installation was verified and reused; reboot not required."
     exit 0
 fi
 
@@ -484,7 +484,7 @@ fi
 
 v6_say ""
 v6_say "MIRROR_ZOOM=YES; keep the SD card inserted and do not cut power until RESULT: SUCCESS."
-v6_say "SAFE_ROLLBACK: Green Menu > MQBCoding > Customization > CarPlay V6 > UNINSTALL / RESTORE FACTORY (press twice)."
+v6_say "SAFE_ROLLBACK: Green Menu > MQBCoding > Customization > CarPlay > UNINSTALL / RESTORE FACTORY (press twice)."
 cpv6_step "0/9 Refresh the green-menu scripts from the SD card"
 # The toolbox updater overwrites its own file while running, so a failed update
 # can leave a broken copy behind. Re-sync from the SD card first; this step only
@@ -637,7 +637,7 @@ v6_result SUCCESS "CarPlay direct display and MMI Mirror installed. Default mode
 v6_say "=============================================="
 v6_say " V6 INSTALL SUCCESS"
 v6_say " V6_INSTALL_OK=YES version=6.2 build=$CPV6_BUILD_ID mode=$CPV6_DEFAULT_MODE reboot_required=YES"
-v6_say " Wheel zoom: MMI Mirror + right wheel roller. Rollback: CarPlay V6 > UNINSTALL (press twice)."
+v6_say " Wheel zoom: MMI Mirror + right wheel roller. Rollback: CarPlay > UNINSTALL (press twice)."
 cpv6_now=$(_v6_now)
 cpv6_elapsed=unknown
 [ "${V6_INSTALL_START:-0}" -gt 0 ] && [ "$cpv6_now" -ge "$V6_INSTALL_START" ] &&
