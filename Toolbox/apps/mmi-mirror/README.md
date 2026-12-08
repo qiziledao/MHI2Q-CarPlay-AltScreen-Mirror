@@ -71,11 +71,11 @@ Local zoom:
   state: /tmp/mmi-mirror-zoom.state (removed on launcher exit or CarPlay session end)
   state log: /tmp/mmi-mirror-zoom.log
   apply: every frame, no renderer restart
-  range: 0.25-1.50 (RC7 lowers the minimum from 0.40)
+  range: 0.25-1.50 (minimum 0.25)
   map: absolute (default) or steps; absolute anchors the first wheel event at
        1.000 and maps OEM magnification 2500 to the minimum (config.local
        MMI_MIRROR_ZOOM_MAP=steps restores the old step mode)
-  fallback: RC4 debounced renderer restart only if the hook is missing
+  fallback: debounced renderer restart only if the hook is missing
   steps: WHEEL_ZOOM_INPUT steps= field (fallback 1)
   log bound: MMI_MIRROR_LOG_HARD_MAX_BYTES (default 524288)
   verbose: off by default (MMI_MIRROR_VERBOSE=1)

@@ -1,6 +1,6 @@
 # 触控点（touchpoint）移植
 
-`carplay_hook-touchpoint-donor.jar` 是 V4.2 测试树里的
+`carplay_hook-touchpoint-donor.jar` 是早期测试树里的
 `Toolbox/carplay_alt_screen/hmi/carplay_hook-basevideo3.jar`，它在我们同一条
 HMI 基线上增加了「触控点」功能：MMI 触控板驱动 CarPlay 主屏上的圆点光标，
 轻点/按旋钮等于点击手机屏幕。
@@ -9,7 +9,7 @@ HMI 基线上增加了「触控点」功能：MMI 触控板驱动 CarPlay 主屏
 
 - 实现来源（donor 的 BUILD_INFO.txt）：
   `MHI2Q_INSIDE_5_0_8_BRANCH_TOUCHBUTTON_0E906D3_DONATED_TOUCHCURSOR_R7`
-- 提供者：黑米豆（见 V4.2 文件夹名与 BUILD_INFO 的 touchpoint 记录）
+- 提供者：黑米豆（见 donor 的文件夹名与 BUILD_INFO 的 touchpoint 记录）
 - 编译日期：2026-12-02
 - 车机验证：`touchpoint_vehicle_validation=PENDING`（提供者尚未实车验证）
 - 许可：HMI JAR 属 GPL-3.0 部分，见 `../../NOTICE.md`
@@ -40,7 +40,7 @@ sh Toolbox/carplay_alt_screen/hmi/config-ui/BUILD-MENU-JAR.sh
   两个更老的 HMI 构建：校验触点事件中继类一致，保留目标自己的 `CarPlayHook`，
   另外补上旧构建缺少的 `Log` / `StateFile` 类。
 - `BUILD-MENU-JAR.sh` 会自动对三份 JAR 执行合并、速度补丁、`framework()` 调用改写，
-  以及给旧 hook 插入 `TouchpadLifecycle` 生命周期调用，然后注入 V6 菜单。
+  以及给旧 hook 插入 `TouchpadLifecycle` 生命周期调用，然后注入 CarPlay 菜单。
 
 ## 行为边界
 

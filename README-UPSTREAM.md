@@ -1,20 +1,13 @@
 # MIB2 High toolbox (upstream reference)
 
-> **Git releases:** current version is stored in [VERSION](VERSION). Version
-> history starts at `v6.5.0`; see [ARCHIVE.md](ARCHIVE.md).
-
-> **CarPlay V6.1 First Official:** this package combines the V4.1Fix2 CarPlay display/configuration
+> **CarPlay package:** this package combines the CarPlay display/configuration
 > runtime with MHI2Q CarPlay RGI and MMI Mirror. Install, switch and uninstall both
 > modes from `MQBCoding > Customization > CarPlay V6`.
 >
 > All normal CarPlay options are also available in the native MMI page
 > `Connection manager > Options > About Apple CarPlay`.
 >
-> 中文安装、切换、图形化配置和恢复说明见 [README-V6.md](README-V6.md)。
->
-> Minimal Green Menu, automatic native-menu apply, custom RGI controls, maximized
-> MMI Mirror geometry and second-screen startup-logo controls are documented in
-> [CHANGELOG-V6.1.md](CHANGELOG-V6.1.md).
+> 中文安装、切换、图形化配置和恢复说明见 [README-CN.md](README-CN.md)。
 
 The ultimate MIB2-HIGH toolbox for all your MIB2 High customization needs.
 
@@ -38,7 +31,7 @@ Note3: If you're a business that tries to make a profit off of this:  Don't be a
 - Picture editing software, if you want to customize graphics files
 
 # How to install
-- If you've installed a previous version (before V4.0) of the toolbox: clean your SD-card before trying to install.
+- If you've installed an older version of the toolbox: clean your SD-card before trying to install.
 - Download all files from the repository. This can be either as a git clone or "Download zip" from github then extract the zip.
 - Put all files and folders on an empty SD-card, preferable >1GB.
 - Put the SD-card in one of the slots of your MIB2-unit. 

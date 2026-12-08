@@ -80,7 +80,6 @@ FP_BUILD=$(sed -n 's/^CPV6_BUILD_ID=//p' \
 
 find . -type f \
     -not -name '.git' -not -name '.gitattributes' -not -name '.gitignore' \
-    -not -name 'ARCHIVE.md' \
     -not -name "$OUT_FINAL" -not -name "$OUT_SD" -not -name "$OUT_V6" \
     -not -path './assets/source/*' -not -path './tests/*' |
     sed 's|^\./||' | LC_ALL=C sort > "$LIST"

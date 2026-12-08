@@ -1,5 +1,5 @@
 #!/bin/sh
-# Offline regression tests for V6.1 native controls and second-screen startup logos.
+# Offline regression tests for the native controls and second-screen runtime.
 # Runs on macOS/Linux without a head unit. No vehicle files are touched.
 set -u
 
@@ -219,7 +219,7 @@ fi
 
 begin_case "Software-update metainfo preserves the vehicle-tested layout"
 update_meta="$PACKAGE/metainfo2.txt"
-if grep -q '^release = "MQB Coding Toolbox V6\.1 First Official"' "$update_meta" &&
+if grep -q '^release = "MQB Coding Toolbox"' "$update_meta" &&
    grep -q '^skipSaveTrainName = "true"' "$update_meta" &&
    grep -q '^FinalScript = "./Toolbox/final/finalScript.sh"' "$update_meta" &&
    grep -q '^\[Toolbox\\final\\Dir\]' "$update_meta" &&
@@ -1548,7 +1548,7 @@ else
     bad "first uninstall press changed state"
 fi
 
-begin_case "Native-menu helper hints match V6.1 auto-apply"
+begin_case "Native-menu helper hints match auto-apply"
 ui_car="$case_dir/car"
 ui_sd="$case_dir/ui-sd"
 mkdir -p "$ui_car" "$case_dir/ui-tmp" "$ui_sd"
@@ -1656,5 +1656,5 @@ else
 fi
 
 cleanup_case
-printf '\nV6.1 offline tests: %s passed, %s failed\n' "$pass" "$fail"
+printf '\nOffline tests: %s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

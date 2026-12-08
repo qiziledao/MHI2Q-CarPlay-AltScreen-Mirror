@@ -178,7 +178,7 @@ cfg_bool_text() { if [ "$1" = 1 ]; then echo true; else echo false; fi; }
 
 # cfg_apply_hint <section> <key>: tell the user the smallest action that can
 # make a change take effect. Keep this wording aligned with
-# scripts/carplay_apply_runtime.sh and README-V6.2.md.
+# scripts/carplay_apply_runtime.sh and README-CN.md.
 cfg_apply_hint() {
   case "$1.$2" in
     screen.fps|rgi.*)

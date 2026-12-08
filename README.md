@@ -2,8 +2,6 @@
 
 面向 **MIB2 High / MHI2Q** 车机的 CarPlay 第二屏与 MMI Mirror 集成项目。
 
-当前版本：**V6.2 正式版**（构建标识 `6.2-stable`）
-
 > 本项目将 CarPlay 直显、CarPlay RGI、MMI Mirror、原生 MMI 设置菜单和恢复逻辑
 > 合并为一个安装包。安装、切换和卸载均可在车机界面完成。
 
@@ -71,7 +69,7 @@
 | CarPlay 直显 | CarPlay、转向卡片、RGI | `连接管理器 > 选项 > 关于 Apple CarPlay` |
 | MMI Mirror | 完整 MMI 中控画面 | 同一 MMI 原生设置页 |
 
-两种模式不能同时运行。V6.2 使用统一 Direct HMI 控制面，切换只替换
+两种模式不能同时运行。本项目使用统一 Direct HMI 控制面，切换只替换
 renderer 和 BaseVideo 所有权，不再替换 JAR，也不要求完整重启车机。
 
 ## 安装前准备
@@ -104,7 +102,7 @@ renderer 和 BaseVideo 所有权，不再替换 JAR，也不要求完整重启�
 必须确认绿色菜单主标题为：
 
 ```text
-MQB CODING - MIB Toolbox v6.1 First Official
+MQB CODING - MIB Toolbox
 ```
 
 > 为什么需要这一步：绿色菜单执行的是车机内部
@@ -216,7 +214,7 @@ MMI-Cockpit-Carplay/backup/original/
 
 不要删除、覆盖或手工修改该目录。
 
-安装中途失败时，V6 会自动尝试恢复原厂 CarPlay。最终结果通常是：
+安装中途失败时，安装器会自动尝试恢复原厂 CarPlay。最终结果通常是：
 
 - `FAILED_ROLLED_BACK`：安装失败，但原厂状态已经恢复并通过校验。
 - `RECOVERY_REQUIRED`：自动恢复不完整，需要使用绿色菜单恢复功能。
@@ -258,12 +256,12 @@ MMI-Cockpit-Carplay/        运行状态、原厂备份和日志
 - 自定义 RGI 的**自由位置 X / Y 为实验功能**：通过 `libmmi_rgi_offset.so` 位移
   渲染器视口实现，部分场景下移动不明显或无效；X 行「归零」可清除偏移。
 - **转向卡开关 / 位置需要重连一次 CarPlay**：本版 `libcarplay_altscreen.so` 只在
-  启动时读取一次卡片配置并缓存，3.8.1 那种同会话刷新在现版本不可用。
+  启动时读取一次卡片配置并缓存，旧版本那种同会话刷新在当前实现里不可用。
 - **触控点为实验功能**：仅在中央屏 1024x480、触控板 1024x1024 的车上生效，其它
   车型或未协商到触摸屏时自动按关闭处理。直显模式已实车验证；MMI Mirror 与 RGI
   模式的接入尚未实车验证。开关后需整车重启并重连一次 CarPlay，速度改动重连一次
   即可；默认开启、速度默认 75%（快），关掉即恢复原来的触控板焦点移动。
-- MMI Mirror 方向盘滚轮缩放和热切换已通过 V6.2 实车验证。
+- MMI Mirror 方向盘滚轮缩放和热切换已通过实车验证。
 - MMI Mirror AutoStart 长时间运行可能触发黑屏，建议按需手动启动。
 - 两套模式共享显示资源，不允许同时运行。
 - 当前重点验证固件为 `MHI2Q_CN_AUG22_P1301`。
@@ -283,11 +281,9 @@ MMI-Cockpit-Carplay/        运行状态、原厂备份和日志
 
 ## 文档
 
-- [完整中文使用与恢复说明](README-V6.md)
-- [V6.2 正式版更新记录](CHANGELOG-V6.2.md)
-- [V6.1 正式版更新记录](CHANGELOG-V6.1.md)
+- [完整中文使用与恢复说明](README-CN.md)
 - [实车测试检查清单](VEHICLE-TEST-CHECKLIST.md)
-- [版本与发布](https://github.com/yzq0931/MHI2Q-CarPlay-AltScreen-Mirror/releases)
+- [发布与下载](https://github.com/yzq0931/MHI2Q-CarPlay-AltScreen-Mirror/releases)
 - [问题与反馈](https://github.com/yzq0931/MHI2Q-CarPlay-AltScreen-Mirror/issues)
 - [分部分许可索引](LICENSE-INDEX.md)
 - [上游 MIB2 Toolbox 英文说明](README-UPSTREAM.md)
@@ -299,7 +295,7 @@ MMI-Cockpit-Carplay/        运行状态、原厂备份和日志
 
 | 作者 / 项目维护者 | 开源项目 | 对本项目的主要贡献 |
 | --- | --- | --- |
-| **yuedizhibo** | [MHI2Q-CarPlay-AltScreen](https://github.com/yuedizhibo/MHI2Q-CarPlay-AltScreen) | CarPlay 第二屏 hook、显示进程、安装与恢复脚本、绿色菜单和文档；本项目 `V4.1Fix2` 直显体系的重要基础。 |
+| **yuedizhibo** | [MHI2Q-CarPlay-AltScreen](https://github.com/yuedizhibo/MHI2Q-CarPlay-AltScreen) | CarPlay 第二屏 hook、显示进程、安装与恢复脚本、绿色菜单和文档；本项目早期直显体系的重要基础。 |
 | **yuedizhibo** | [mib2q-MMI-Cockpit-Mirror](https://github.com/yuedizhibo/mib2q-MMI-Cockpit-Mirror) | MIB2Q MMI 中控完整画面实时镜像至 Virtual Cockpit 的主要实现基础。 |
 | **Lanye-z** | [MHI2Q-CarPlay-RGI-MMI-Mirror](https://github.com/Lanye-z/MHI2Q-CarPlay-RGI-MMI-Mirror) | 将 CarPlay RGI、MMI Mirror 和 Toolbox 操作层整合为可在实车部署的工程，对本项目前期融合起到关键作用。 |
 | **LuKa（@LuKa_dev）** | [mib2q-carplay-rgi](https://github.com/luka-dev/mib2q-carplay-rgi) | CarPlay RGI、仪表路线引导、Java HMI、电话页和 MMI 输入桥接等核心上游实现。 |

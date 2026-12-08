@@ -209,7 +209,7 @@ pre .h { color:var(--mute); }
           <div class="inrow"><input type="text" id="phys" spellcheck="false"></div>
           <div class="vmsg" id="vPhys"></div>
           <div class="raw" id="rPhys"></div>
-          <div class="help">报给手机的仪表显示区物理尺寸，影响地图比例和手机界面元素的大小。默认 200x75（和 V3.8 一样）。<b>必须等比例</b>：宽:高 = 292:110（高允许差 1）。调高分辨率时这里不用跟着改。</div>
+          <div class="help">报给手机的仪表显示区物理尺寸，影响地图比例和手机界面元素的大小。默认 200x75（与原厂默认一致）。<b>必须等比例</b>：宽:高 = 292:110（高允许差 1）。调高分辨率时这里不用跟着改。</div>
         </div>
       </div>
       <div class="prev">
@@ -286,7 +286,7 @@ pre .h { color:var(--mute); }
           <div class="lbl">动画选择 <code>animation</code> <span class="badge" id="bLogoAnim"></span></div>
           <div class="inrow"><span class="seg" id="logoAnim"><button data-v="audi">Audi 四环</button><button data-v="tech">科技风·网格</button><button data-v="stock">原厂</button></span></div>
           <div class="raw" id="rLogoAnim"></div>
-          <div class="help">与 MMI 菜单「第二屏动画选择」是同一项。科技风需要 V6.2 及以上的变体二进制；读不懂的值按 audi 处理。</div>
+          <div class="help">与 MMI 菜单「第二屏动画选择」是同一项。科技风需要支持该动画的变体二进制；读不懂的值按 audi 处理。</div>
         </div>
       </div>
     </div>
@@ -400,7 +400,7 @@ pre .h { color:var(--mute); }
       </ul>
     </div>
   </section>
-  <div class="foot">离线单文件工具，规则与 V4.1 开机配置框架（altscreen_config_card/screen/rgi/siri/touchpad.sh）一致。</div>
+  <div class="foot">离线单文件工具，规则与开机配置框架（altscreen_config_card/screen/rgi/siri/touchpad.sh）一致。</div>
 </div>
 
 <div class="overlay hidden" id="ov" role="dialog" aria-modal="true" aria-labelledby="ovTitle">
@@ -438,7 +438,7 @@ pre .h { color:var(--mute); }
 ; SD 卡（最多 60 秒）并重新复制、解析。开机时 SD 卡不在，就沿用车机里上一次
 ; 的副本。
 ;
-; V6.2 图形化设置：
+; 图形化设置：
 ;   常规配置在 MMI 的「连接管理器 > 选项 > 关于 Apple CarPlay」中修改。
 ;   - 帧率、RGI 开关/透明度/黑框：保存后自动重启第二屏 runtime，无需整车重启。
 ;   - 卡片、分辨率、物理尺寸：保存后重新连接一次 CarPlay。
@@ -446,7 +446,7 @@ pre .h { color:var(--mute); }
 ;   - CarPlay 直显 / MMI Mirror 模式切换：仍需 HMI 重启。
 ; 绿色菜单只保留安装/更新和卸载/恢复原厂，不再提供配置修改入口。
 ;
-; 兼容旧版：V4.0 的写法 [second_screen] 里的 card、card_position、resolution、
+; 兼容旧版：旧写法 [second_screen] 里的 card、card_position、resolution、
 ; fps、physical_size 仍然有效；同一项新旧写法都写了时以新写法为准。
 ; ============================================================================
 
@@ -505,7 +505,7 @@ fps = 55
 
 ; ---- 物理屏幕大小 --------------------------------------------------------
 ; 仪表第二屏显示区的物理尺寸，用于地图比例换算。
-; 默认 200x75 和 V3.8 / V3.8 Fix1 报给手机的一样（每毫米约 7.2 像素）。仪表实际
+; 默认 200x75 和原厂默认报给手机的一样（每毫米约 7.2 像素）。仪表实际
 ; 是 292x110（每毫米约 4.93 像素），报实际尺寸时手机画的界面元素更小。
 ; 【严格限制：必须等比例】和分辨率一样，宽高比必须等于仪表屏的 292:110（约
 ; 2.655:1），只能整体放大或缩小；宽高比一变，手机按宽、高算出的比例就不一致，
@@ -1413,8 +1413,8 @@ function fileIssues(lines) {
   for (const [nk, ok] of [["card.enable", "card"], ["card.position", "card_position"], ["screen.resolution", "resolution"], ["screen.fps", "fps"], ["screen.physical_size", "physical_size"]]) {
     const [s, k] = nk.split(".");
     const o = iniGet(p, "second_screen", ok), n = iniGet(p, s, k);
-    if (o.v !== "" && n.v !== "") out.push(["info", "V4.0 旧写法 <code>[second_screen] " + ok + "</code> 和新写法 <code>[" + s + "] " + k + "</code> 都写了，以新写法为准。"]);
-    else if (o.v !== "") out.push(["info", "使用的是 V4.0 旧写法 <code>[second_screen] " + ok + "</code>，仍然有效（日志记 alias=）；在这里修改会写成新写法。"]);
+    if (o.v !== "" && n.v !== "") out.push(["info", "旧写法 <code>[second_screen] " + ok + "</code> 和新写法 <code>[" + s + "] " + k + "</code> 都写了，以新写法为准。"]);
+    else if (o.v !== "") out.push(["info", "使用的是 旧写法 <code>[second_screen] " + ok + "</code>，仍然有效（日志记 alias=）；在这里修改会写成新写法。"]);
   }
   return out;
 }
@@ -1424,7 +1424,7 @@ const BADGE = (el, text, cls) => { el.textContent = text; el.className = "badge"
 function rawNote(el, raw, extra) {
   const v = raw.v;
   if (v === "") el.innerHTML = "文件里没写，按默认值" + (extra ? "。" + extra : "");
-  else el.innerHTML = "文件里写的是 <code>" + esc(v) + "</code>" + (raw.alias ? "（V4.0 旧写法）" : "") + (extra ? "。" + extra : "");
+  else el.innerHTML = "文件里写的是 <code>" + esc(v) + "</code>" + (raw.alias ? "（旧写法）" : "") + (extra ? "。" + extra : "");
 }
 function setSeg(id, v) { for (const b of $(id).querySelectorAll("button")) b.classList.toggle("on", b.dataset.v === String(v)); }
 

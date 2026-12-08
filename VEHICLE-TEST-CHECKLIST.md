@@ -1,16 +1,16 @@
-# CarPlay V6.1 First Official 实车测试清单
+# CarPlay 实车测试清单
 
 ## 测试前
 
 - 原车 CarPlay 能正常连接、发声、通话和使用 Siri。
 - SD 卡根目录直接包含 `Toolbox/`、`config.ini` 和 `RGI/`。
 - 只插一张 Toolbox SD 卡，测试期间保持供电。
-- 保留已验证的 V6.0 备份和 V6.1 正式包。
+- 保留已验证的原厂备份和上一版安装包。
 
 ## 第一步：更新 Toolbox
 
 1. 长按 MENU 进入软件更新。
-2. 选择 `MQB Coding Toolbox V6.1 First Official`。
+2. 选择 `MQB Coding Toolbox`。
 3. 等更新结束并重新打开绿色菜单。
 
 进入：
@@ -81,8 +81,8 @@ RESULT: SUCCESS
 
 1. 打开菜单，确认“第二屏分辨率”显示 `1840x581（当前配置）`，
    “第二屏帧率”显示 `55 FPS（当前配置）`，没有被回退成 1440x455 / 30。
-2. 在“连接管理器”主列表最后应能看到 V6 设置入口（原有连接条目之后），
-   与连接条目同级；选中并按确认键应直接打开 V6 设置页，不需要右键选项。
+2. 在“连接管理器”主列表最后应能看到 CarPlay 设置入口（原有连接条目之后），
+   与连接条目同级；选中并按确认键应直接打开 CarPlay 设置页，不需要右键选项。
    若没有出现，检查 `/tmp/carplay-v6-menu.state` 中的 `cmMain:` 标记。
 3. 选中“RGI 黑底不透明度”，用中控旋钮旋转，确认数值以 5% 步进变化；
    停止旋转约 0.5 秒后自动应用，第二屏不重启。
@@ -98,7 +98,7 @@ RESULT: SUCCESS
 ### 第三步补充 2：触摸板 PoC
 
 1. 连接 CarPlay，停在主屏 CarPlay 图标页。
-2. 打开 V6 设置页；PoC 会自动向 stock 虚拟按键模型注入一次触摸板滑动。
+2. 打开 CarPlay 设置页；PoC 会自动向 stock 虚拟按键模型注入一次触摸板滑动。
 3. 返回 CarPlay，确认图标页是否翻页；`/tmp/carplay-v6-menu.state` 应有
    `poc:swipe 3200037`（或 `3200038`）。
 4. 若无反应，把该文件带回；说明 stock 终端模式没有接收注入，下一步需要
@@ -148,7 +148,7 @@ CarPlay 第二屏画面不停止，也不需要完整重启车机。
 ## 第七步：卡片、分辨率和物理尺寸
 
 修改手机转向卡片显示/隐藏或位置时，应直接在当前 CarPlay 会话内生效，不重连
-CarPlay，也不重启第二屏。RC7 去掉了原生卡片配置缓存，正常应在 1–2 秒内切换。
+CarPlay，也不重启第二屏，正常应在 1–2 秒内切换。
 日志应包含：
 
 ```text
@@ -194,7 +194,7 @@ CarPlay 直显 -> MMI Mirror -> CarPlay 直显
 
 切换到 MMI Mirror 后分别检查：
 
-- 经典大地图应明显大于 V6.3 的 `0.63` 缩放。
+- 经典大地图应明显大于 `0.63` 的缩放。
 - 经典小地图、运动大地图应保持完整可见。
 - 运动小地图应贴近左侧，并尽量完整显示可操作区域。
 - 若画面超出可见区，先记录 MMI Mirror 日志，再只调整
@@ -212,7 +212,7 @@ CarPlay 直显 -> MMI Mirror -> CarPlay 直显
 6. 滚动过程中镜像画面应实时缩放；滚轮停止后渲染器不应因为缩放重启。
    若看到重启，检查 `/tmp/mmi-mirror-display.log` 是否有
    `live_zoom=1` 和 `zoom_apply=live_glviewport_hook`；没有则说明
-   `libmmi_live_zoom.so` 未加载，launcher 会回退到 RC4 的重启方案。
+   `libmmi_live_zoom.so` 未加载，launcher 会回退到重启一次的方案。
 7. 断开并重新连接 CarPlay，或退出 MMI Mirror / 切换模式后再次进入，确认
    画面回到 1.000 缩放，不会继承上一次的缩放状态。
 8. 需要详细诊断时设置 `MMI_MIRROR_VERBOSE=1`；默认不写 `--verbose`，日志

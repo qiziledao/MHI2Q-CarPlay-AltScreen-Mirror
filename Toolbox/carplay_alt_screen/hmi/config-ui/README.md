@@ -1,7 +1,7 @@
-# CarPlay V6 MMI Native Settings
+# CarPlay MMI Native Settings
 
 This patch replaces the stock `Connection Manager -> Options -> About Apple CarPlay`
-page with a V6 settings menu.
+page with the CarPlay settings menu.
 
 It covers the complete normal `config.ini` contract:
 
@@ -27,14 +27,14 @@ The MMI menu calls:
 Therefore the native MMI page and green menu share the same configuration files,
 save path, mode snapshots and recovery behavior.
 
-For V6.2, FPS/RGI/card/resolution/physical-size changes call
+FPS/RGI/card/resolution/physical-size changes call
 `carplay_apply_runtime.sh` after saving. The Green Menu no longer exposes normal
 settings; it contains only INSTALL/UPDATE and UNINSTALL/RESTORE.
 
 Build after changing the Java source:
 
 ```sh
-sh BUILD-MENU-JAR.sh /path/to/V6.0
+sh BUILD-MENU-JAR.sh /path/to/project
 ```
 
 The build injects the same menu classes into:
