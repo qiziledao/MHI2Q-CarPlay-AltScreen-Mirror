@@ -19,7 +19,7 @@ public class MenuBankTest {
         modelsField.setAccessible(true);
         Object[] models = (Object[]) modelsField.get(bank);
         Class modelInterface = Class.forName("de.audi.atip.hmi.model.HMIModel");
-        for (int index = 900; index <= 937; index++) {
+        for (int index = 900; index <= 938; index++) {
             final int id = 2500000 + index;
             models[index] = Proxy.newProxyInstance(
                 MenuBankTest.class.getClassLoader(),
@@ -45,11 +45,11 @@ public class MenuBankTest {
         int[] ids = (int[]) all.invoke(bank, new Object[]{});
         int found = 0;
         for (int i = 0; i < ids.length; i++) {
-            if (ids[i] >= 2500900 && ids[i] <= 2500937) found++;
+            if (ids[i] >= 2500900 && ids[i] <= 2500938) found++;
         }
-        if (found != 38) {
+        if (found != 39) {
             throw new AssertionError(
-                "expected 38 V6 models, found=" + found
+                "expected 39 V6 models, found=" + found
                     + " ids=" + ids.length);
         }
         System.out.println("MENU_BANK=PASS ids=" + ids.length + " v6=" + found);

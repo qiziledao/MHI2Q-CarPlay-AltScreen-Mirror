@@ -1440,6 +1440,7 @@ if [ "$(sed -n 's/^jar_size=//p' "$hmi_info")" = "$hmi_size" ] &&
    assert_contains "$case_dir/hmi-javap.txt" "第二屏开机语音" &&
    assert_contains "$case_dir/hmi-javap.txt" "触控点（触控板当鼠标）" &&
    assert_contains "$case_dir/hmi-javap.txt" "触控点速度" &&
+   assert_contains "$case_dir/hmi-javap.txt" "RGI 卡片拖动（实验）" &&
    assert_contains "$case_dir/hmi-javap.txt" "Audi 四环"; then
     ok
 else
@@ -1478,7 +1479,7 @@ if command -v javac >/dev/null 2>&1 &&
        > "$case_dir/menu-bank-test.txt" 2>&1 &&
    java -cp "$menu_test_dir:$menu_stock:$menu_jar" UiContractTest \
        > "$case_dir/menu-ui-test.txt" 2>&1 &&
-   assert_contains "$case_dir/menu-bank-test.txt" "MENU_BANK=PASS ids=38 v6=38" &&
+   assert_contains "$case_dir/menu-bank-test.txt" "MENU_BANK=PASS ids=39 v6=39" &&
    assert_contains "$case_dir/menu-ui-test.txt" "UI_CONTRACT=PASS texts=50"; then
     menu_test_ok=1
 fi

@@ -100,7 +100,7 @@ public final class CarPlayConfigUi {
         2500920, 2500921, 2500922, 2500923, 2500924,
         2500925, 2500926, 2500927, 2500928, 2500929,
         2500930, 2500931, 2500932, 2500933, 2500934, 2500935, 2500936,
-        2500937
+        2500937, 2500938
     };
     private static final int MODEL_COUNT = MODELS.length;
 
@@ -278,7 +278,10 @@ public final class CarPlayConfigUi {
         "标准（50%）",
         "快（75%）",
         "很快（100%）",
-        "选择触控板移动圆点的速度；改动后重新连接一次 CarPlay 生效。"
+        "选择触控板移动圆点的速度；改动后重新连接一次 CarPlay 生效。",
+
+        "RGI 卡片拖动（实验）",
+        "开启后在 CarPlay 连接期间用触控板直接拖动仪表上的自定义 RGI 卡片，X/Y 同时移动；关闭即恢复触控点光标。仅直显模式且卡片正在显示时生效，位置不写回配置。"
     };
 
     private static final int IDX_MODE = 0;
@@ -319,6 +322,7 @@ public final class CarPlayConfigUi {
     private static final int IDX_RGI_FREE_Y = 35;
     private static final int IDX_TOUCH = 36;
     private static final int IDX_TOUCH_SPEED = 37;
+    private static final int IDX_RGI_DRAG = 38;
 
     private static final String[] RESOLUTIONS = new String[]{
         "1440x455", "1920x607", "1280x404", "1152x364", "720x228", "1840x581"
@@ -444,7 +448,7 @@ public final class CarPlayConfigUi {
         0, 1, 0, 0, 0, 0, 0, 100, 1, 1,
         0, 20, 20, 0, 0, 0, 0, 1, 1, 0, 0,
         100, 100, 80, 80,
-        149, 21, 149, 21, 748, 61, 0, 177, 0, 1, 1, 1, 2
+        149, 21, 149, 21, 748, 61, 0, 177, 0, 1, 1, 1, 2, 0
     };
     private static final int[] VALUES = new int[MODEL_COUNT];
     private static final ChoiceModel[] choiceModels = new ChoiceModel[MODEL_COUNT];
@@ -582,6 +586,8 @@ public final class CarPlayConfigUi {
              */
             VALUES[i] = i < DEFAULTS.length ? DEFAULTS[i] : 0;
         }
+        // Drag is session-only, so the live wrapper is the source of truth.
+        VALUES[IDX_RGI_DRAG] = RgiCardDrag.armed() ? 1 : 0;
         BufferedReader in = null;
         try {
             File f = new File(CONFIG_FILE);
@@ -921,6 +927,14 @@ public final class CarPlayConfigUi {
                     log("manifest setting saved but RGI reload failed");
                 }
             }
+        } else if (index == IDX_RGI_DRAG) {
+            if (value != 0) {
+                ok = RgiCardDrag.arm();
+            } else {
+                RgiCardDrag.disarm();
+                ok = true;
+            }
+            mark("rgiDrag:" + RgiCardDrag.status());
         } else {
             String[] pair = setting(index, value);
             ok = run(new String[]{
@@ -2147,6 +2161,11 @@ public final class CarPlayConfigUi {
             pageMenu.addWithPosition(touchSpeedItem, pos++);
             menuItems[IDX_TOUCH_SPEED] = touchSpeedItem;
 
+            MenuItemController rgiDragItem = checkbox(terminal, IDX_RGI_DRAG,
+                TEXT3_BASE + 22, TEXT3_BASE + 23, 2509990);
+            register(screen, IDX_RGI_DRAG, rgiDragItem);
+            pageMenu.addWithPosition(rgiDragItem, pos++);
+            menuItems[IDX_RGI_DRAG] = rgiDragItem;
 
             MenuItemController customPackItem = combo(terminal, IDX_CUSTOM_PACK,
                 TEXT2_BASE, new int[]{TEXT2_BASE + 1, TEXT2_BASE + 2},

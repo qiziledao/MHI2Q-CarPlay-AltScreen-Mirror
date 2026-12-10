@@ -59,6 +59,9 @@ public class UiContractTest {
         if (defaults[37] != 2) {
             throw new AssertionError("touchpoint speed default is not 75%");
         }
+        if (defaults[38] != 0) {
+            throw new AssertionError("RGI drag default is not off");
+        }
         if (values[1] != 0 || values[2] != 2 || values[3] != 1
                 || values[4] != 1 || values[5] != 1 || values[6] != 1
                 || values[7] != 60 || values[8] != 0 || values[9] != 0

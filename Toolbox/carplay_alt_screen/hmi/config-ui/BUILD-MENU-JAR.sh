@@ -51,6 +51,7 @@ echo "Compiling V6 MMI settings UI..."
 "$JAVAC" -encoding UTF-8 -source 1.3 -target 1.2 \
     -cp "$CP" -d "$CLASSDIR" \
     "$SRC/com/luka/carplay/connectivity/CarPlayConfigUi.java" \
+    "$SRC/com/luka/carplay/connectivity/RgiCardDrag.java" \
     "$SRC/de/audi/tghu/connectivity/hmi/Activator.java" \
     "$SRC/com/luka/carplay/touchpoint/TouchpadSpeed.java" \
     "$SRC/com/luka/carplay/touchpoint/TouchpadLifecycle.java"
