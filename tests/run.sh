@@ -230,6 +230,30 @@ else
     bad "metainfo descriptor layout or version is invalid"
 fi
 
+begin_case "Vehicle payload text files keep CRLF line endings"
+crlf_ok=1
+for crlf_file in "$PACKAGE/metainfo2.txt" "$PACKAGE/Toolbox/GEM/mqb-main.esd"; do
+    crlf_lines=$(wc -l < "$crlf_file" | tr -d ' ')
+    crlf_cr=$(tr -cd '\r' < "$crlf_file" | wc -c | tr -d ' ')
+    [ "$crlf_lines" = "$crlf_cr" ] || crlf_ok=0
+done
+if [ "$crlf_ok" = 1 ]; then
+    ok
+else
+    bad "metainfo2.txt or mqb-main.esd lost its CRLF line endings"
+fi
+
+begin_case "Software-update metainfo declares the real green-menu ESD bytes"
+gem_main="$PACKAGE/Toolbox/GEM/mqb-main.esd"
+gem_sha=$(shasum -a 1 "$gem_main" | awk '{print $1}')
+gem_size=$(wc -c < "$gem_main" | tr -d ' ')
+if grep -q "CheckSum = \"$gem_sha\"" "$update_meta" &&
+   grep -q "FileSize = \"$gem_size\"" "$update_meta"; then
+    ok
+else
+    bad "metainfo2.txt CheckSum/FileSize do not match mqb-main.esd"
+fi
+
 begin_case "Stale restore and mode markers recover after a real reboot"
 installer="$PACKAGE/Toolbox/scripts/carplay_v6_install.sh"
 if assert_contains "$installer" "RESTORE_PENDING_REBOOT=CLEARED reboot_seen=YES" &&
